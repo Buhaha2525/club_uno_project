@@ -5,6 +5,7 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public fieldErrors: Record<string, string> = {},
+    public body: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -26,7 +27,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const message = typeof body.message === 'string' ? body.message : 'Une erreur est survenue. Réessayez.';
-    throw new ApiError(res.status, message, body.errors ?? {});
+    throw new ApiError(res.status, message, body.errors ?? {}, body);
   }
   return body as T;
 }
