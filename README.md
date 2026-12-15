@@ -9,7 +9,7 @@ Application qui met en relation acheteurs et vendeurs de matériel informatique 
 
 ## Démarrer en local
 
-Prérequis : Node.js 20+ et Docker.
+Prérequis : Node.js 22.12+ (voir `.nvmrc`) et Docker.
 
 ```bash
 cp .env.example .env
@@ -40,7 +40,7 @@ npm run format          # corrige le formatage
 | Job | Contrôles |
 |---|---|
 | Lint, format, types | Prettier, ESLint sans avertissement, TypeScript API + site |
-| Tests unitaires | Jest et Vitest sur Node 20 **et** 22, seuils de couverture, rapports téléchargeables |
+| Tests unitaires | Jest et Vitest sur Node 22 **et** 24, seuils de couverture, rapports téléchargeables |
 | Bout en bout | PostgreSQL 16 réel, migrations up → down → up, tests e2e de l'API |
 | Build | build de production + vérification que l'API refuse de démarrer avec une configuration de production incomplète |
 | Sécurité | `npm audit` des dépendances de production, recherche de secrets (gitleaks) |

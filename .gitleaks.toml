@@ -1,0 +1,18 @@
+# Configuration de la recherche de secrets (gitleaks).
+# Règles par défaut + exclusion des valeurs factices utilisées dans les tests et la documentation.
+title = "SecondTech Sn"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Valeurs factices : tests, exemples de configuration, secret de développement"
+paths = [
+  '''apps/api/test/''',
+  '''\.spec\.ts$''',
+  '''\.test\.tsx?$''',
+  '''\.env\.example$''',
+]
+regexes = [
+  '''dev-secret-a-changer-en-production''',
+]

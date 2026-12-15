@@ -28,6 +28,6 @@
     "typescript-eslint": "^8.76.0"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   }
 }

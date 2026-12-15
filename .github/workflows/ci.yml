@@ -25,8 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
       - name: Formatage (Prettier)
@@ -43,10 +43,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        # Versions maintenues de Node (Node 20 n'est plus supporté par Vitest 5 / jsdom 31).
+        node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ matrix.node }}', cache: npm }
       - run: npm ci
       - name: API — Jest avec seuils de couverture
@@ -54,8 +55,8 @@ jobs:
       - name: Site — Vitest avec seuils de couverture
         run: npm run test:coverage -w apps/web
       - name: Rapports de couverture
-        if: always() && matrix.node == 22
-        uses: actions/upload-artifact@v4
+        if: always() && matrix.node == 24
+        uses: actions/upload-artifact@v7
         with:
           name: couverture
           path: |
@@ -84,8 +85,8 @@ jobs:
       DATABASE_URL: postgres://secondtech:secondtech@localhost:5432/secondtech
       DATABASE_URL_TEST: postgres://secondtech:secondtech@localhost:5432/secondtech_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
       - name: Base de test
@@ -100,8 +101,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
       - run: npm run build
@@ -117,16 +118,23 @@ jobs:
     name: Sécurité des dépendances
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks lit la liste des commits de la Pull Request
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # gitleaks analyse tout l'historique de la Pull Request
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - name: Audit des dépendances de production (bloque sur « high » et « critical »)
         run: npm audit --omit=dev --audit-level=high
       - name: Recherche de secrets dans le code
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Pas de commentaire automatique sur la PR : le job a seulement des droits de lecture.
+          GITLEAKS_ENABLE_COMMENTS: false
 
   # Un seul contrôle à rendre obligatoire dans la protection de branche GitHub.
   ci-ok:
