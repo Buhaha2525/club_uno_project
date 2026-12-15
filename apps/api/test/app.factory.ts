@@ -9,6 +9,7 @@ import { databaseOptions } from '../src/config/database';
 import { AdminModule } from '../src/modules/admin/admin.module';
 import { AuthModule } from '../src/modules/auth/auth.module';
 import { CategoriesModule } from '../src/modules/categories/categories.module';
+import { HealthModule } from '../src/modules/health/health.module';
 import { NotificationsModule } from '../src/modules/notifications/notifications.module';
 import { SmsService } from '../src/modules/notifications/sms.service';
 
@@ -51,7 +52,7 @@ export async function resetSchema() {
   await ds.destroy();
 }
 
-export async function createTestApp() {
+export async function createTestApp(opts: { beforeInit?: (app: INestApplication) => void } = {}) {
   process.env.AUTH_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.RESEND_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.LOGIN_RATE_LIMIT_PER_MINUTE ??= '10000';
@@ -65,6 +66,7 @@ export async function createTestApp() {
       AuthModule,
       AdminModule,
       CategoriesModule,
+      HealthModule,
     ],
   })
     .overrideProvider(SmsService)
@@ -74,6 +76,7 @@ export async function createTestApp() {
     .compile();
   const app: INestApplication = moduleRef.createNestApplication({ logger: false });
   app.useGlobalPipes(buildValidationPipe());
+  opts.beforeInit?.(app);
   await app.init();
   return { app, sms, clock, db: app.get(DataSource) };
 }

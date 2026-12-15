@@ -5,6 +5,7 @@ import { databaseOptions } from './config/database';
 import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
+import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
@@ -15,6 +16,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     AuthModule,
     AdminModule,
     CategoriesModule,
+    HealthModule,
   ],
 })
 export class AppModule {}

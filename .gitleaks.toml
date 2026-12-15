@@ -15,4 +15,5 @@ paths = [
 ]
 regexes = [
   '''dev-secret-a-changer-en-production''',
+  '''admin-local-secondtech''',
 ]

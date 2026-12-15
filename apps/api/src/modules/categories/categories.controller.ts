@@ -1,6 +1,8 @@
 import { Controller, Get, Header } from '@nestjs/common';
 import { CategoriesService, CategoryView } from './categories.service';
+import { ApiTags } from '@nestjs/swagger';
 
+@ApiTags('Catégories')
 @Controller('categories')
 export class CategoriesController {
   constructor(private readonly categories: CategoriesService) {}

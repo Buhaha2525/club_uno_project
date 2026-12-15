@@ -17,7 +17,8 @@
     "migration:check": "ts-node src/database/check-migrations.ts",
     "seed:admin": "ts-node src/database/seeds/create-admin.ts",
     "seed": "ts-node src/database/seeds/run-seed.ts",
-    "seed:prod": "node dist/database/seeds/run-seed.js"
+    "seed:prod": "node dist/database/seeds/run-seed.js",
+    "migration:prod": "node dist/database/migrate.js"
   },
   "jest": {
     "moduleFileExtensions": [
@@ -54,6 +55,7 @@
     "@nestjs/core": "^11.2.13",
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.2.13",
+    "@nestjs/swagger": "^11.4.8",
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.3",
     "bcrypt": "^6.0.0",
