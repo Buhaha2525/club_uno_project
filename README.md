@@ -2,10 +2,10 @@
 
 Application qui met en relation acheteurs et vendeurs de matériel informatique et électronique neuf ou d'occasion au Sénégal.
 
-| Partie | Techno | Dossier |
-|---|---|---|
-| API | NestJS 11 + TypeORM + PostgreSQL 16 | `apps/api` |
-| Site | React 19 + Vite + React Router (mobile d'abord) | `apps/web` |
+| Partie | Techno                                          | Dossier    |
+| ------ | ----------------------------------------------- | ---------- |
+| API    | NestJS 11 + TypeORM + PostgreSQL 16             | `apps/api` |
+| Site   | React 19 + Vite + React Router (mobile d'abord) | `apps/web` |
 
 ## Démarrer en local
 
@@ -23,6 +23,12 @@ npm run dev:web                  # http://localhost:5173  → /inscription
 
 En développement, `SMS_PROVIDER=console` : le SMS et son code s'affichent dans le terminal de l'API.
 
+Créer un compte administrateur (back-office `/admin`) :
+
+```bash
+ADMIN_PHONE="77 000 00 00" ADMIN_PASSWORD="un-mot-de-passe-long" ADMIN_PRENOM="Awa" npm run seed:admin -w apps/api
+```
+
 ## Tests et qualité
 
 ```bash
@@ -37,14 +43,14 @@ npm run format          # corrige le formatage
 
 `.github/workflows/ci.yml` s'exécute à chaque Pull Request et à chaque push sur `main` / `develop` :
 
-| Job | Contrôles |
-|---|---|
-| Lint, format, types | Prettier, ESLint sans avertissement, TypeScript API + site |
-| Tests unitaires | Jest et Vitest sur Node 22 **et** 24, seuils de couverture, rapports téléchargeables |
-| Bout en bout | PostgreSQL 16 réel, migrations up → down → up, tests e2e de l'API |
-| Build | build de production + vérification que l'API refuse de démarrer avec une configuration de production incomplète |
-| Sécurité | `npm audit` des dépendances de production, recherche de secrets (gitleaks) |
-| **CI OK** | réussit seulement si tous les jobs ont réussi |
+| Job                 | Contrôles                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Lint, format, types | Prettier, ESLint sans avertissement, TypeScript API + site                                                      |
+| Tests unitaires     | Jest et Vitest sur Node 22 **et** 24, seuils de couverture, rapports téléchargeables                            |
+| Bout en bout        | PostgreSQL 16 réel, migrations up → down → up, tests e2e de l'API                                               |
+| Build               | build de production + vérification que l'API refuse de démarrer avec une configuration de production incomplète |
+| Sécurité            | `npm audit` des dépendances de production, recherche de secrets (gitleaks)                                      |
+| **CI OK**           | réussit seulement si tous les jobs ont réussi                                                                   |
 
 **À faire une fois sur GitHub** (Settings → Branches → Add rule pour `main`) : cocher « Require a pull request before merging » et « Require status checks to pass », puis sélectionner le contrôle **CI OK**.
 
@@ -53,6 +59,7 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 ## Fonctionnalités livrées
 
 ### US-01 — Création de compte vendeur
+
 - `POST /auth/register` : prénom, nom, téléphone, email (facultatif), mot de passe, ville.
 - Numéros sénégalais acceptés : 70, 75, 76, 77, 78 et 33, avec ou sans +221 / 00221 ; stockés sur 9 chiffres (`771234567`).
 - Un numéro = un compte : 409 si le numéro est déjà vérifié ; un compte jamais vérifié est mis à jour.
@@ -62,6 +69,7 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Page `/inscription` mobile avec validation immédiate sous chaque champ.
 
 ### US-02 — Vérification du numéro par SMS
+
 - Code à 6 chiffres (`crypto.randomInt`), stocké haché (bcrypt), valable 5 minutes, à usage unique.
 - `POST /auth/verify-otp` : 5 essais maximum (« Code incorrect — 4 essais restants »…), puis compte `ACTIF` + JWT 24 h.
 - `POST /auth/resend-otp` : nouveau code, l'ancien est invalidé ; 45 s minimum entre deux renvois.
@@ -70,6 +78,19 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - La réponse de renvoi est identique que le numéro soit inscrit ou non (pas de fuite d'information).
 - En production, l'API refuse de démarrer sans `JWT_SECRET` solide ni vrai fournisseur SMS.
 - Page `/verification` : 6 cases, passage automatique, collage et remplissage automatique Android, validation automatique, compte à rebours de 45 s.
+
+### US-03 — Connexion vendeur / administrateur
+
+- `POST /auth/login` : numéro + mot de passe → JWT 24 h (`JWT_EXPIRES_IN`) + prénom et rôle.
+  - Erreur unique « Numéro ou mot de passe incorrect » (401), que le numéro existe ou non (même durée de réponse).
+  - Compte suspendu : 403 « Compte suspendu. Contactez le support. ».
+  - Numéro jamais vérifié : un code est renvoyé automatiquement, 403 `OTP_REQUIRED` → le front ouvre `/verification`.
+  - 10 tentatives par minute et par IP (`LOGIN_RATE_LIMIT_PER_MINUTE`).
+- `GET /auth/me` : profil de l'utilisateur connecté.
+- Guards NestJS : `@Auth()` (JWT obligatoire, compte relu en base à chaque requête : suspension et changement de rôle immédiats) et `@Auth(Role.ADMIN)` (`JwtAuthGuard` + `RolesGuard`). Codes d'erreur : `AUTH_REQUIRED`, `SESSION_EXPIRED` (401), `ACCOUNT_SUSPENDED`, `FORBIDDEN` (403).
+- `GET /admin/stats` (admin uniquement) : comptes vendeurs par statut.
+- Front : page `/connexion`, session dans `localStorage`, `AuthProvider` + `RequireAuth` sur `/vendeur` et `/admin`, déconnexion automatique à l'expiration du jeton ou sur un 401 de l'API, retour à la page demandée après reconnexion.
+- Tester l'expiration : lancer l'API avec `JWT_EXPIRES_IN=1m`, se connecter, attendre 1 minute → retour sur `/connexion` avec « Votre session a expiré. Reconnectez-vous. ».
 
 ## Conventions
 

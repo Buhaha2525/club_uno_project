@@ -1,23 +1,24 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from '../auth/AuthContext';
 import { readSession } from '../lib/session';
+import { fakeSession } from '../test-utils';
 import { VerifyOtpPage } from './VerifyOtpPage';
 
 const STATE = { telephone: '771234567', telephoneMasque: '+221 77 ••• •• 67' };
-const SESSION = {
-  accessToken: 'jwt',
-  user: { id: 'u1', prenom: 'Moussa', nom: 'Diop', ville: 'Dakar', role: 'VENDEUR' },
-};
+const SESSION = fakeSession();
 
 function setup(state: object | null = STATE) {
   render(
     <MemoryRouter initialEntries={[{ pathname: '/verification', state }]}>
-      <Routes>
-        <Route path="/verification" element={<VerifyOtpPage />} />
-        <Route path="/vendeur" element={<p>espace vendeur</p>} />
-        <Route path="/inscription" element={<p>page inscription</p>} />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/verification" element={<VerifyOtpPage />} />
+          <Route path="/vendeur" element={<p>espace vendeur</p>} />
+          <Route path="/inscription" element={<p>page inscription</p>} />
+        </Routes>
+      </AuthProvider>
     </MemoryRouter>,
   );
 }
