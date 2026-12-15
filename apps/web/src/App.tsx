@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext';
 import { RequireAuth } from './auth/RequireAuth';
+import { DepotPage } from './pages/DepotPage';
 import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -12,6 +13,7 @@ export function App() {
     <AuthProvider>
       <Routes>
         <Route path="/" element={<PlaceholderPage titre="Catalogue" carte="US-10" />} />
+        <Route path="/deposer" element={<DepotPage />} />
         <Route path="/inscription" element={<RegisterPage />} />
         <Route path="/verification" element={<VerifyOtpPage />} />
         <Route path="/connexion" element={<LoginPage />} />

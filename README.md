@@ -103,6 +103,14 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - `GET /categories` (public) : catégories actives triées par ordre — `[{ id, nom, slug, icone, ordre }]`, mis en cache 5 min (`Cache-Control`).
 - `npm run migration:check` annule désormais toutes les migrations (pas un nombre fixe) ; la CI vérifie aussi que le seed lancé deux fois laisse 9 catégories et 1 admin.
 
+### US-05 — Dépôt d'annonce sans compte (formulaire en 3 étapes)
+
+- Page `/deposer` : barre de progression **1. Produit · 2. Photos · 3. Prix & contact**, boutons « Retour » (rien n'est perdu) et « Continuer » (validation de l'étape, erreur sous le champ, focus sur le premier champ fautif).
+- Règles dans `apps/web/src/lib/annonce.ts` : titre 5–80, catégorie (`GET /categories`), état en « chips », description **80 caractères minimum** (500 conseillés — arbitrage n° 1 de la carte « Points à arbitrer », constante `DESCRIPTION_MIN`), prix ≥ 100 FCFA affiché « 185 000 », ville + quartier, téléphone (+221) et WhatsApp facultatif, 1 à 6 photos.
+- Photos (`components/PhotoManager.tsx`) : JPEG/PNG/WEBP, 5 Mo max, 6 max, grille 3 colonnes, photo principale. La compression et l'envoi Cloudinary viennent avec US-07.
+- Brouillon sauvegardé automatiquement dans IndexedDB (`lib/draft.ts`, photos comprises) : onglet fermé ou page rechargée → « Brouillon retrouvé ✓ ».
+- « Publier mon annonce » sans compte → `/inscription` avec le bandeau « Votre annonce … est enregistrée ✓ » ; le brouillon est marqué `aPublier` pour US-06.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

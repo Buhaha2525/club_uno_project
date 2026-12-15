@@ -16,6 +16,11 @@ export function PlaceholderPage({ titre, carte }: { titre: string; carte: string
       <main className="page">
         <h1>{titre}</h1>
         <p className="sub">Écran prévu dans la carte {carte}.</p>
+        <p>
+          <Link to="/deposer" className="btn btn-accent">
+            Déposer une annonce
+          </Link>
+        </p>
         {!user && <Link to="/inscription">Créer un compte vendeur</Link>}
       </main>
     </>
