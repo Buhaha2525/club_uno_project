@@ -1,0 +1,59 @@
+export type SmsProviderName = 'console' | 'twilio' | 'infobip' | 'orange';
+
+export interface AppConfig {
+  production: boolean;
+  jwt: { secret: string; expiresIn: string };
+  sms: {
+    provider: SmsProviderName;
+    sender: string;
+    twilio: { accountSid?: string; authToken?: string; from?: string };
+    infobip: { baseUrl?: string; apiKey?: string };
+    orange: { clientId?: string; clientSecret?: string; senderAddress?: string };
+  };
+  /** Requêtes par minute et par adresse IP sur /auth/* */
+  authRateLimitPerMinute: number;
+}
+
+const PROVIDERS: SmsProviderName[] = ['console', 'twilio', 'infobip', 'orange'];
+
+/**
+ * Lit et valide la configuration. En production, refuse de démarrer
+ * si un secret manque plutôt que de tourner avec une valeur par défaut.
+ */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const production = env.NODE_ENV === 'production';
+  const provider = (env.SMS_PROVIDER ?? 'console') as SmsProviderName;
+  const errors: string[] = [];
+
+  if (!PROVIDERS.includes(provider)) errors.push(`SMS_PROVIDER doit valoir ${PROVIDERS.join(', ')}`);
+  if (production && (!env.JWT_SECRET || env.JWT_SECRET.length < 32))
+    errors.push('JWT_SECRET doit contenir au moins 32 caractères en production');
+  if (production && provider === 'console') errors.push('SMS_PROVIDER=console est interdit en production');
+
+  const need = (keys: string[]) =>
+    keys.filter((k) => !env[k]).forEach((k) => errors.push(`${k} est obligatoire avec SMS_PROVIDER=${provider}`));
+  if (provider === 'twilio') need(['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM']);
+  if (provider === 'infobip') need(['INFOBIP_BASE_URL', 'INFOBIP_API_KEY']);
+  if (provider === 'orange') need(['ORANGE_CLIENT_ID', 'ORANGE_CLIENT_SECRET', 'ORANGE_SENDER_ADDRESS']);
+
+  if (errors.length) throw new Error(`Configuration invalide :\n- ${errors.join('\n- ')}`);
+
+  return {
+    production,
+    jwt: { secret: env.JWT_SECRET ?? 'dev-secret-a-changer-en-production', expiresIn: env.JWT_EXPIRES_IN ?? '24h' },
+    sms: {
+      provider,
+      sender: env.SMS_SENDER ?? 'SecondTech',
+      twilio: { accountSid: env.TWILIO_ACCOUNT_SID, authToken: env.TWILIO_AUTH_TOKEN, from: env.TWILIO_FROM },
+      infobip: { baseUrl: env.INFOBIP_BASE_URL, apiKey: env.INFOBIP_API_KEY },
+      orange: {
+        clientId: env.ORANGE_CLIENT_ID,
+        clientSecret: env.ORANGE_CLIENT_SECRET,
+        senderAddress: env.ORANGE_SENDER_ADDRESS,
+      },
+    },
+    authRateLimitPerMinute: Number(env.AUTH_RATE_LIMIT_PER_MINUTE ?? 20),
+  };
+}
+
+export const APP_CONFIG = Symbol('APP_CONFIG');
