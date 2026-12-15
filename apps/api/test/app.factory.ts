@@ -8,6 +8,7 @@ import { ConfigModule } from '../src/config/config.module';
 import { databaseOptions } from '../src/config/database';
 import { AdminModule } from '../src/modules/admin/admin.module';
 import { AuthModule } from '../src/modules/auth/auth.module';
+import { CategoriesModule } from '../src/modules/categories/categories.module';
 import { NotificationsModule } from '../src/modules/notifications/notifications.module';
 import { SmsService } from '../src/modules/notifications/sms.service';
 
@@ -63,6 +64,7 @@ export async function createTestApp() {
       NotificationsModule,
       AuthModule,
       AdminModule,
+      CategoriesModule,
     ],
   })
     .overrideProvider(SmsService)

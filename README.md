@@ -17,13 +17,17 @@ docker compose up -d db          # PostgreSQL (bases secondtech + secondtech_tes
 npm install
 export $(grep -v '^#' .env | xargs)   # charge les variables (ou utilisez direnv)
 npm run db:migrate               # crée les tables
+npm run db:seed                  # 9 catégories + compte admin (ADMIN_PHONE / ADMIN_PASSWORD)
 npm run dev:api                  # http://localhost:3000
 npm run dev:web                  # http://localhost:5173  → /inscription
 ```
 
 En développement, `SMS_PROVIDER=console` : le SMS et son code s'affichent dans le terminal de l'API.
 
-Créer un compte administrateur (back-office `/admin`) :
+`npm run db:seed` peut être relancé sans risque : les catégories sont mises à jour (jamais dupliquées) et le compte admin n'est créé que s'il n'existe pas.
+En production (sans ts-node) : `npm run seed:prod -w apps/api` après `npm run build`.
+
+Promouvoir un compte existant administrateur, ou réinitialiser le mot de passe de l'admin :
 
 ```bash
 ADMIN_PHONE="77 000 00 00" ADMIN_PASSWORD="un-mot-de-passe-long" ADMIN_PRENOM="Awa" npm run seed:admin -w apps/api
@@ -91,6 +95,13 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - `GET /admin/stats` (admin uniquement) : comptes vendeurs par statut.
 - Front : page `/connexion`, session dans `localStorage`, `AuthProvider` + `RequireAuth` sur `/vendeur` et `/admin`, déconnexion automatique à l'expiration du jeton ou sur un 401 de l'API, retour à la page demandée après reconnexion.
 - Tester l'expiration : lancer l'API avec `JWT_EXPIRES_IN=1m`, se connecter, attendre 1 minute → retour sur `/connexion` avec « Votre session a expiré. Reconnectez-vous. ».
+
+### US-04 — Catégories V1
+
+- Table `categories` (`nom`, `slug` unique, `icone` Lucide, `ordre`, `actif`) ; les 9 catégories du CDC sont définies dans `modules/categories/categories.data.ts`.
+- `npm run db:seed` : crée ou remet à jour les catégories par `slug` (nom, icône, ordre), sans jamais réactiver une catégorie désactivée par un admin, puis crée l'admin initial.
+- `GET /categories` (public) : catégories actives triées par ordre — `[{ id, nom, slug, icone, ordre }]`, mis en cache 5 min (`Cache-Control`).
+- `npm run migration:check` annule désormais toutes les migrations (pas un nombre fixe) ; la CI vérifie aussi que le seed lancé deux fois laisse 9 catégories et 1 admin.
 
 ## Conventions
 

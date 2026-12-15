@@ -14,8 +14,10 @@
     "migration:revert": "npm run typeorm -- migration:revert",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:coverage": "jest --coverage",
-    "migration:check": "npm run migration:run && npm run migration:revert && npm run migration:revert && npm run migration:run",
-    "seed:admin": "ts-node src/database/seeds/create-admin.ts"
+    "migration:check": "ts-node src/database/check-migrations.ts",
+    "seed:admin": "ts-node src/database/seeds/create-admin.ts",
+    "seed": "ts-node src/database/seeds/run-seed.ts",
+    "seed:prod": "node dist/database/seeds/run-seed.js"
   },
   "jest": {
     "moduleFileExtensions": [
