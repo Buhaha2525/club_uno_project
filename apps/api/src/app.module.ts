@@ -1,9 +1,20 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ConfigModule } from './config/config.module';
 import { databaseOptions } from './config/database';
+import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CategoriesModule } from './modules/categories/categories.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
-  imports: [TypeOrmModule.forRootAsync({ useFactory: () => databaseOptions() }), AuthModule],
+  imports: [
+    ConfigModule,
+    TypeOrmModule.forRootAsync({ useFactory: () => databaseOptions() }),
+    NotificationsModule,
+    AuthModule,
+    AdminModule,
+    CategoriesModule,
+  ],
 })
 export class AppModule {}
