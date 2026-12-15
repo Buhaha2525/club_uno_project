@@ -1,3 +1,9 @@
+# Environnement local SecondTech Sn
+#   docker compose up -d db       → base PostgreSQL seule (API et site lancés avec npm run dev:api / dev:web)
+#   docker compose up --build     → tout-en-un : base + API (:3000) + site (:5173)
+# Les valeurs ci-dessous sont des valeurs de DÉVELOPPEMENT uniquement.
+name: secondtech
+
 services:
   db:
     image: postgres:16-alpine
@@ -5,13 +11,50 @@ services:
       POSTGRES_DB: secondtech
       POSTGRES_USER: secondtech
       POSTGRES_PASSWORD: secondtech
-    ports: ["5432:5432"]
+    ports: ['${DB_PORT:-5432}:5432']
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U secondtech"]
+      test: ['CMD-SHELL', 'pg_isready -U secondtech -d secondtech']
       interval: 5s
+      timeout: 3s
       retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgres://secondtech:secondtech@db:5432/secondtech
+      CORS_ORIGIN: http://localhost:${WEB_PORT:-5173}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
+      SMS_PROVIDER: console
+      SWAGGER_ENABLED: 'true'
+      RUN_MIGRATIONS: 'true'
+      RUN_SEED: 'true'
+      # Compte admin local (créé au premier démarrage, voir README)
+      ADMIN_PHONE: ${ADMIN_PHONE:-770000000}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin-local-secondtech}
+      ADMIN_PRENOM: ${ADMIN_PRENOM:-Admin}
+    ports: ['${API_PORT:-3000}:3000']
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: http://localhost:${API_PORT:-3000}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ['${WEB_PORT:-5173}:80']
+
 volumes:
   pgdata:
