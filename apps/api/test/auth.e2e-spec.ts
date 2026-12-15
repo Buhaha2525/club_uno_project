@@ -1,18 +1,8 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { buildValidationPipe } from '../src/common/validation.pipe';
-import { databaseOptions } from '../src/config/database';
 import { UserStatut } from '../src/common/enums';
-import { AuthModule } from '../src/modules/auth/auth.module';
-
-/**
- * Tests de bout en bout sur une vraie base PostgreSQL.
- * Base : DATABASE_URL_TEST (voir .env.example) — elle est vidée avant chaque test.
- */
-const url = process.env.DATABASE_URL_TEST ?? 'postgres://secondtech:secondtech@localhost:5432/secondtech_test';
+import { createTestApp, resetSchema } from './app.factory';
 
 describe('POST /auth/register (e2e)', () => {
   let app: INestApplication;
@@ -30,24 +20,12 @@ describe('POST /auth/register (e2e)', () => {
   const post = (b: object) => request(app.getHttpServer()).post('/auth/register').send(b);
 
   beforeAll(async () => {
-    const setup = new DataSource({ ...databaseOptions(url) });
-    await setup.initialize();
-    await setup.query('DROP TABLE IF EXISTS users, migrations CASCADE');
-    await setup.query('DROP TYPE IF EXISTS user_statut_enum, user_role_enum');
-    await setup.runMigrations();
-    await setup.destroy();
-
-    const moduleRef = await Test.createTestingModule({
-      imports: [TypeOrmModule.forRoot(databaseOptions(url)), AuthModule],
-    }).compile();
-    app = moduleRef.createNestApplication({ logger: false });
-    app.useGlobalPipes(buildValidationPipe());
-    await app.init();
-    db = app.get(DataSource);
+    await resetSchema();
+    ({ app, db } = await createTestApp());
   });
 
   afterAll(async () => app?.close());
-  beforeEach(async () => db.query('TRUNCATE users'));
+  beforeEach(async () => db.query('TRUNCATE users, otp_codes'));
 
   it.each(['77 123 45 67', '+221 78 123 45 67', '00221701234567'])('accepte le numéro « %s »', async (telephone) => {
     const res = await post(body({ telephone })).expect(201);

@@ -1,20 +1,22 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
+import { HOME_BY_ROLE } from '../auth/messages';
 
-/** Pages prévues dans les prochaines cartes Trello (catalogue US-10, vérification US-02, connexion US-03). */
+/** Pages prévues dans les prochaines cartes Trello (catalogue US-10…). */
 export function PlaceholderPage({ titre, carte }: { titre: string; carte: string }) {
-  const state = (useLocation().state ?? {}) as { telephoneMasque?: string };
+  const { user } = useAuth();
   return (
     <>
       <header className="appbar">
         <Link to="/" className="logo">
           SecondTech<span>Sn</span>
         </Link>
+        {user ? <Link to={HOME_BY_ROLE[user.role]}>Mon espace</Link> : <Link to="/connexion">Se connecter</Link>}
       </header>
       <main className="page">
         <h1>{titre}</h1>
-        {state.telephoneMasque && <p className="note">Compte créé ✓ Code à envoyer au {state.telephoneMasque}</p>}
         <p className="sub">Écran prévu dans la carte {carte}.</p>
-        <Link to="/inscription">Créer un compte vendeur</Link>
+        {!user && <Link to="/inscription">Créer un compte vendeur</Link>}
       </main>
     </>
   );
