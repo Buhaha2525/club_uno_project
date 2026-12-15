@@ -1,0 +1,23 @@
+/** Même liste que l'API (apps/api/src/modules/auth/villes.ts) */
+export const VILLES = [
+  'Dakar',
+  'Pikine',
+  'Guédiawaye',
+  'Rufisque',
+  'Keur Massar',
+  'Thiès',
+  'Mbour',
+  'Saint-Louis',
+  'Touba',
+  'Kaolack',
+  'Ziguinchor',
+  'Louga',
+  'Diourbel',
+  'Fatick',
+  'Kaffrine',
+  'Kolda',
+  'Sédhiou',
+  'Tambacounda',
+  'Kédougou',
+  'Matam',
+];

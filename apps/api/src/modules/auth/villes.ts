@@ -1,0 +1,23 @@
+/** Villes proposées dans les formulaires (même liste côté web : apps/web/src/lib/villes.ts). */
+export const VILLES = [
+  'Dakar',
+  'Pikine',
+  'Guédiawaye',
+  'Rufisque',
+  'Keur Massar',
+  'Thiès',
+  'Mbour',
+  'Saint-Louis',
+  'Touba',
+  'Kaolack',
+  'Ziguinchor',
+  'Louga',
+  'Diourbel',
+  'Fatick',
+  'Kaffrine',
+  'Kolda',
+  'Sédhiou',
+  'Tambacounda',
+  'Kédougou',
+  'Matam',
+] as const;

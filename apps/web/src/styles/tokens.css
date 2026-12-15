@@ -1,0 +1,17 @@
+/* Charte graphique SecondTech Sn — CDC §10 */
+:root {
+  --primary: #1a6b4a;
+  --primary-dark: #145538;
+  --primary-light: #e8f3ee;
+  --secondary: #f4a623;
+  --bg: #ffffff;
+  --bg-2: #f8f8f8;
+  --text: #1c1c1c;
+  --text-2: #6b6b6b;
+  --success: #27ae60;
+  --error: #e74c3c;
+  --line: #e6e6e6;
+  --radius: 12px;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-title: 'Poppins', 'Inter', sans-serif;
+}
