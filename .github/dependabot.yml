@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '07:00', timezone: Africa/Dakar }
+    open-pull-requests-limit: 5
+    groups:
+      nestjs: { patterns: ['@nestjs/*'] }
+      react: { patterns: ['react', 'react-dom', 'react-router-dom', '@types/react*'] }
+      tests: { patterns: ['jest', 'ts-jest', '@types/jest', 'vitest', '@vitest/*', '@testing-library/*', 'supertest'] }
+      lint: { patterns: ['eslint', '@eslint/*', 'typescript-eslint', 'eslint-plugin-*', 'prettier'] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
