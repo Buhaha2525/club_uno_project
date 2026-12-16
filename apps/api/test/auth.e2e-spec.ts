@@ -25,7 +25,7 @@ describe('POST /auth/register (e2e)', () => {
   });
 
   afterAll(async () => app?.close());
-  beforeEach(async () => db.query('TRUNCATE users, otp_codes'));
+  beforeEach(async () => db.query('TRUNCATE users, otp_codes CASCADE'));
 
   it.each(['77 123 45 67', '+221 78 123 45 67', '00221701234567'])('accepte le numéro « %s »', async (telephone) => {
     const res = await post(body({ telephone })).expect(201);

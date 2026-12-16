@@ -160,6 +160,16 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Tester un vrai SMS avec le fournisseur configuré : `npm run sms:test -w apps/api -- 77 123 45 67` (affiche le temps de réponse et l'opérateur ; noter l'heure de réception).
 - Variables `ORANGE_*`, `INFOBIP_*`, `TWILIO_*`, `CLOUDINARY_*`, `MAIL_*`, `BREVO_API_KEY` documentées dans `.env.example` ; les valeurs réelles vivent dans le gestionnaire de mots de passe de l'équipe.
 
+### T-05 — Schéma de la base (entités TypeORM + migrations)
+
+- 6 tables : `users`, `otp_codes`, `categories`, `annonces`, `photos`, `admin_logs` — schéma : [`docs/schema-base.svg`](docs/schema-base.svg).
+- Champs ajoutés au CDC §9.2 : quartier, marque, année d'achat, couleur, référence, WhatsApp, motif de rejet, compteur de vues, dates de publication / de vente.
+- Règles portées par PostgreSQL : prix entier > 0 ; 1 à 6 photos (positions 0–5) et une seule principale (index unique partiel) ; motif obligatoire si l'annonce est rejetée ; supprimer un vendeur supprime ses annonces et leurs photos ; une catégorie utilisée ne peut pas être supprimée ; le journal admin survit à la suppression d'un admin.
+- Index : statut + date de publication, catégorie, prix, ville, vendeur, date de création, recherche plein texte `pg_trgm` + `unaccent` (expression `immutable_unaccent(lower(titre || ' ' || description))`, à reprendre telle quelle dans US-12).
+- Extensions : `pgcrypto`, `pg_trgm`, `unaccent`.
+- Nouvelle migration après un changement d'entité : `npm run migration:generate -w apps/api --name=AjoutXxx` (jamais modifier une migration déjà fusionnée).
+- `npm run schema:check -w apps/api` échoue si une entité a changé sans migration ; la CI le lance à chaque PR.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

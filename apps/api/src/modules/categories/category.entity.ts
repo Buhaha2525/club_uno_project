@@ -1,6 +1,8 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 
 @Entity('categories')
+@Index('idx_categories_actif_ordre', ['actif', 'ordre'])
+@Check('ck_categories_slug', `"slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`)
 export class Category {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

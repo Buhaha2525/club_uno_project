@@ -32,7 +32,7 @@ describe('Vérification OTP (e2e)', () => {
   });
   afterAll(async () => app?.close());
   beforeEach(async () => {
-    await db.query('TRUNCATE users, otp_codes');
+    await db.query('TRUNCATE users, otp_codes CASCADE');
     sms.sent = [];
     sms.failNext = false;
   });

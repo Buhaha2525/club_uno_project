@@ -93,6 +93,8 @@ jobs:
         run: PGPASSWORD=secondtech psql -h localhost -U secondtech -d secondtech -c "CREATE DATABASE secondtech_test"
       - name: Migrations réversibles (up → down de toutes → up)
         run: npm run migration:check -w apps/api
+      - name: Entités TypeORM et migrations alignées (aucune migration manquante)
+        run: npm run schema:check -w apps/api
       - name: Seed idempotent (lancé deux fois → toujours 9 catégories et 1 admin)
         env:
           ADMIN_PHONE: '77 000 00 00'
