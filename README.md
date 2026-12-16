@@ -154,6 +154,12 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Swagger sur `/docs` (activé hors production, `SWAGGER_ENABLED` pour forcer) ; `GET /health` vérifie l'API et la base (healthcheck Docker).
 - La CI construit les images, lance `docker compose up --build` et vérifie `/health`, `/docs`, les 9 catégories et le site.
 
+### T-04 — Fournisseurs externes
+
+- Comparatif SMS / photos / emails, coûts estimés et choix recommandé : [`docs/fournisseurs-externes.md`](docs/fournisseurs-externes.md).
+- Tester un vrai SMS avec le fournisseur configuré : `npm run sms:test -w apps/api -- 77 123 45 67` (affiche le temps de réponse et l'opérateur ; noter l'heure de réception).
+- Variables `ORANGE_*`, `INFOBIP_*`, `TWILIO_*`, `CLOUDINARY_*`, `MAIL_*`, `BREVO_API_KEY` documentées dans `.env.example` ; les valeurs réelles vivent dans le gestionnaire de mots de passe de l'équipe.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).
