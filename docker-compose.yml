@@ -36,6 +36,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
       SMS_PROVIDER: console
+      PHOTO_STORAGE: local
+      API_PUBLIC_URL: http://localhost:${API_PORT:-3000}
       SWAGGER_ENABLED: 'true'
       RUN_MIGRATIONS: 'true'
       RUN_SEED: 'true'
@@ -44,6 +46,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin-local-secondtech}
       ADMIN_PRENOM: ${ADMIN_PRENOM:-Admin}
     ports: ['${API_PORT:-3000}:3000']
+    volumes:
+      - uploads:/app/apps/api/uploads
 
   web:
     build:
@@ -58,3 +62,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:

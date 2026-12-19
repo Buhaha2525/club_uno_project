@@ -171,7 +171,7 @@ describe('<DepotPage /> — dépôt en 3 étapes', () => {
     expect(screen.getByText('Choisissez une catégorie')).toBeInTheDocument();
   });
 
-  it('vendeur déjà connecté : l’annonce est prête, pas d’inscription', async () => {
+  it('vendeur déjà connecté : publication directe, pas d’inscription', async () => {
     saveSession(fakeSession());
     await saveDraft({
       form: {
@@ -194,7 +194,7 @@ describe('<DepotPage /> — dépôt en 3 étapes', () => {
     await screen.findByText(/Étape 3 sur 3/);
     expect(screen.queryByText(/Pas besoin de compte/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Publier mon annonce' }));
-    expect(await screen.findByText(/Votre annonce est prête/)).toBeInTheDocument();
+    expect(await screen.findByText(/page \/publication/)).toBeInTheDocument();
     expect((await loadDraft())?.aPublier).toBe(true);
   });
 

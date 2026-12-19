@@ -30,3 +30,26 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ SMS_PROVIDER: 'pigeon' })).toThrow(/SMS_PROVIDER/);
   });
 });
+
+describe('loadConfig — stockage des photos (US-06)', () => {
+  it('stocke en local par défaut, avec l’URL publique de l’API', () => {
+    const c = loadConfig({ PORT: '4000' });
+    expect(c.photos).toEqual({ storage: 'local', dir: 'uploads', publicUrl: 'http://localhost:4000' });
+    expect(loadConfig({ API_PUBLIC_URL: 'https://api.secondtech.sn/' }).photos.publicUrl).toBe(
+      'https://api.secondtech.sn',
+    );
+  });
+
+  it('refuse le stockage local en production et Cloudinary avant US-07', () => {
+    const prod = {
+      NODE_ENV: 'production',
+      JWT_SECRET: 'x'.repeat(40),
+      SMS_PROVIDER: 'infobip',
+      INFOBIP_BASE_URL: 'a',
+      INFOBIP_API_KEY: 'b',
+    };
+    expect(() => loadConfig(prod)).toThrow(/PHOTO_STORAGE=local est interdit en production/);
+    expect(() => loadConfig({ PHOTO_STORAGE: 'cloudinary' })).toThrow(/US-07/);
+    expect(() => loadConfig({ PHOTO_STORAGE: 's3' })).toThrow(/PHOTO_STORAGE doit valoir/);
+  });
+});

@@ -1,4 +1,5 @@
 export type SmsProviderName = 'console' | 'twilio' | 'infobip' | 'orange';
+export type PhotoStorageName = 'local' | 'cloudinary';
 
 export interface AppConfig {
   production: boolean;
@@ -9,6 +10,13 @@ export interface AppConfig {
     twilio: { accountSid?: string; authToken?: string; from?: string };
     infobip: { baseUrl?: string; apiKey?: string };
     orange: { clientId?: string; clientSecret?: string; senderAddress?: string };
+  };
+  photos: {
+    storage: PhotoStorageName;
+    /** Dossier des photos en stockage local (développement) */
+    dir: string;
+    /** Adresse publique de l'API, utilisée pour les URL des photos locales */
+    publicUrl: string;
   };
   /** Requêtes par minute et par adresse IP sur /auth/* */
   authRateLimitPerMinute: number;
@@ -36,6 +44,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (provider === 'infobip') need(['INFOBIP_BASE_URL', 'INFOBIP_API_KEY']);
   if (provider === 'orange') need(['ORANGE_CLIENT_ID', 'ORANGE_CLIENT_SECRET', 'ORANGE_SENDER_ADDRESS']);
 
+  const storage = (env.PHOTO_STORAGE ?? 'local') as PhotoStorageName;
+  if (!['local', 'cloudinary'].includes(storage)) errors.push('PHOTO_STORAGE doit valoir local ou cloudinary');
+  if (storage === 'cloudinary')
+    errors.push('PHOTO_STORAGE=cloudinary arrive avec la carte US-07 : utilisez local pour l’instant');
+  if (production && storage === 'local')
+    errors.push('PHOTO_STORAGE=local est interdit en production (disque du serveur non persistant)');
+
   if (errors.length) throw new Error(`Configuration invalide :\n- ${errors.join('\n- ')}`);
 
   return {
@@ -51,6 +66,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         clientSecret: env.ORANGE_CLIENT_SECRET,
         senderAddress: env.ORANGE_SENDER_ADDRESS,
       },
+    },
+    photos: {
+      storage,
+      dir: env.UPLOAD_DIR ?? 'uploads',
+      publicUrl: (env.API_PUBLIC_URL ?? `http://localhost:${env.PORT ?? 3000}`).replace(/\/$/, ''),
     },
     authRateLimitPerMinute: Number(env.AUTH_RATE_LIMIT_PER_MINUTE ?? 20),
   };

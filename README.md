@@ -170,6 +170,14 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Nouvelle migration après un changement d'entité : `npm run migration:generate -w apps/api --name=AjoutXxx` (jamais modifier une migration déjà fusionnée).
 - `npm run schema:check -w apps/api` échoue si une entité a changé sans migration ; la CI le lance à chaque PR.
 
+### US-06 — Publication après inscription (aucune ressaisie)
+
+- « Publier » sans session : le brouillon complet (champs + photos en Blob) reste dans IndexedDB, puis `/inscription` affiche « Votre annonce « … » est enregistrée ✓ » avec téléphone et ville déjà remplis.
+- Après le code SMS (`/verification`) ou via « Déjà un compte ? Se connecter », la page `/publication` envoie les photos une par une (« Envoi des photos 2/4… »), crée l'annonce (`POST /annonces`, statut **En attente**), vide le brouillon et ouvre `/vendeur` : « Annonce envoyée ✓ Elle sera visible après validation. »
+- Coupure réseau : le brouillon reste, message clair + bouton « Réessayer ». Les photos déjà reçues ne sont pas renvoyées et la référence d'envoi (`clientRef`) empêche toute annonce en double.
+- API : `POST /uploads/photos` (JPEG/PNG/WEBP vérifiés par leur contenu, 5 Mo, 30 envois/min), `POST /annonces`, `GET /vendeur/annonces`.
+- Stockage des photos : `PHOTO_STORAGE=local` (dossier `UPLOAD_DIR`, servi sous `/uploads/`) en développement ; Cloudinary arrive avec US-07, et `local` est refusé en production.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

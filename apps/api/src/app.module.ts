@@ -3,9 +3,11 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from './config/config.module';
 import { databaseOptions } from './config/database';
 import { AdminModule } from './modules/admin/admin.module';
+import { AnnoncesModule } from './modules/annonces/annonces.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { HealthModule } from './modules/health/health.module';
+import { UploadsModule } from './modules/uploads/uploads.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
@@ -17,6 +19,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     AdminModule,
     CategoriesModule,
     HealthModule,
+    UploadsModule,
+    AnnoncesModule,
   ],
 })
 export class AppModule {}
