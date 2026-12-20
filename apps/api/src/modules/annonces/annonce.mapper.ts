@@ -1,3 +1,6 @@
+import { EtatProduit } from '../../common/enums';
+import { AnnonceCardDto } from './dto/annonce-response.dto';
+
 /**
  * Mise en forme des photos pour l'affichage (US-08).
  * Vignette du catalogue : 4:3, recadrée automatiquement par Cloudinary sur le sujet de la photo
@@ -18,4 +21,29 @@ export function thumb(url: string | null): string | null {
   const m = CLOUDINARY_UPLOAD.exec(url);
   if (!m || m[2].startsWith(`${THUMB_TRANSFORMATION}/`)) return url;
   return `${m[1]}${THUMB_TRANSFORMATION}/${m[2]}`;
+}
+
+/** Ligne SQL du catalogue → carte légère (US-10). */
+export interface CardRow {
+  id: string;
+  slug: string;
+  titre: string;
+  prix: number;
+  etat: EtatProduit;
+  ville: string;
+  photo: string | null;
+  publieeLe: Date;
+}
+
+export function toCard(r: CardRow): AnnonceCardDto {
+  return {
+    id: r.id,
+    slug: r.slug,
+    titre: r.titre,
+    prix: r.prix,
+    etat: r.etat,
+    ville: r.ville,
+    thumb: thumb(r.photo),
+    publieeLe: r.publieeLe,
+  };
 }

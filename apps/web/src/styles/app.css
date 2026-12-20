@@ -638,3 +638,267 @@ a.btn {
   aspect-ratio: 4 / 3;
   object-fit: cover;
 }
+
+/* ---------- Catalogue public (US-10) ---------- */
+.site-header {
+  gap: 8px;
+  padding: 10px 12px;
+}
+.site-header .logo {
+  font-size: 17px;
+  white-space: nowrap;
+}
+.btn-deposer {
+  background: var(--secondary);
+  color: var(--text) !important;
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 9px 11px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.header-account {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.6);
+  flex: none;
+}
+.catalogue-top {
+  background: var(--primary);
+  padding: 0 12px 12px;
+}
+.search-bar {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border-radius: 10px;
+  padding: 0 12px;
+  color: var(--text-2);
+}
+.search-bar input {
+  flex: 1;
+  border: 0;
+  outline: none;
+  min-height: 44px;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+}
+.cat-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px;
+  max-width: 1224px;
+  margin: 0 auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+.cat-row::-webkit-scrollbar {
+  display: none;
+}
+.cat-chip {
+  flex: none;
+  scroll-snap-align: start;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cat-chip.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.catalogue {
+  max-width: 1224px;
+  margin: 0 auto;
+  padding: 0 12px 40px;
+}
+.catalogue-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 4px 0 12px;
+}
+.catalogue-head h1 {
+  font-size: 18px;
+}
+.annonce-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 640px) {
+  .annonce-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+@media (min-width: 960px) {
+  .annonce-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  .annonce-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+.annonce-card {
+  background: #fff;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.annonce-card-link {
+  color: inherit;
+  text-decoration: none;
+  font-weight: 400;
+  display: block;
+}
+.annonce-card-photo {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: var(--bg-2);
+}
+.annonce-card-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.etat-badge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 2px 7px;
+  background: #fff;
+  color: var(--text);
+}
+.etat-neuf {
+  background: var(--primary);
+  color: #fff;
+}
+.annonce-card-body {
+  padding: 8px 10px 10px;
+}
+.annonce-card-titre {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  min-height: 2.6em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.annonce-card-prix {
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 15px;
+  margin-top: 4px;
+}
+.annonce-card-meta {
+  color: var(--text-2);
+  font-size: 12px;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.annonce-card.is-skeleton .annonce-card-body span {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--bg-2);
+  margin: 6px 0;
+}
+.annonce-card.is-skeleton .annonce-card-body span + span {
+  width: 60%;
+}
+.annonce-card.is-skeleton .annonce-card-photo,
+.annonce-card.is-skeleton span {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .annonce-card.is-skeleton .annonce-card-photo,
+  .annonce-card.is-skeleton span {
+    animation: none;
+  }
+}
+.load-more {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  margin: 20px auto 0;
+}
+.empty {
+  text-align: center;
+  padding: 40px 12px;
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.empty .btn {
+  width: auto;
+  padding: 12px 18px;
+}
+/* Petits Android (≤ 380 px) : tout tient sur une ligne, « Déposer une annonce » reste en entier */
+@media (max-width: 380px) {
+  .site-header {
+    gap: 6px;
+    padding: 10px;
+  }
+  .site-header .logo {
+    font-size: 15px;
+  }
+  .site-header .logo span {
+    font-size: 11px;
+    margin-left: 2px;
+  }
+  .btn-deposer {
+    font-size: 12px;
+    padding: 8px 9px;
+  }
+  .header-account {
+    width: 32px;
+    height: 32px;
+  }
+}
+.site-header .logo {
+  min-width: 0;
+}
+/* Grand écran : la barre verte s'aligne sur la grille (1200 px) */
+@media (min-width: 1224px) {
+  .site-header {
+    padding-left: calc((100% - 1200px) / 2);
+    padding-right: calc((100% - 1200px) / 2);
+  }
+}
