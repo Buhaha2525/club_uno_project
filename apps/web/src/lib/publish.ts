@@ -7,6 +7,7 @@
 import { api, ApiError } from '../api/client';
 import { clearDraft, Draft, loadDraft, saveDraft } from './draft';
 import { normalizePhone } from './phone';
+import { getUploadTicket, uploadPhoto } from './upload';
 
 export type PublishProgress = { etape: 'photos'; numero: number; total: number } | { etape: 'annonce' };
 
@@ -68,7 +69,12 @@ export function annonceBody(d: Draft) {
     anneeAchat: f.anneeAchat ? Number(f.anneeAchat) : undefined,
     couleur: f.couleur.trim() || undefined,
     reference: f.reference.trim() || undefined,
-    photos: d.photos.map((p, i) => ({ publicId: p.uploaded!.publicId, principale: i === 0 })),
+    photos: d.photos.map(({ uploaded }, i) => ({
+      publicId: uploaded!.publicId,
+      version: uploaded!.version,
+      signature: uploaded!.signature,
+      principale: i === 0,
+    })),
     clientRef: d.clientRef,
   };
 }
@@ -82,12 +88,12 @@ export async function publishDraft(onProgress: (p: PublishProgress) => void = ()
   if (!draft.clientRef) await save();
 
   try {
+    // Signature demandée à chaque essai : elle expire après une heure chez Cloudinary.
+    const ticket = d.photos.some((p) => !p.uploaded) ? await getUploadTicket() : null;
     for (const [i, photo] of d.photos.entries()) {
       onProgress({ etape: 'photos', numero: i + 1, total: d.photos.length });
       if (photo.uploaded) continue;
-      const body = new FormData();
-      body.append('photo', photo.blob, photo.name);
-      photo.uploaded = await api<{ publicId: string; url: string }>('/uploads/photos', { method: 'POST', body });
+      photo.uploaded = await uploadPhoto(ticket!, photo.blob, photo.name);
       await save(); // chaque photo reçue est notée : un nouvel essai reprend à la suivante
     }
     onProgress({ etape: 'annonce' });

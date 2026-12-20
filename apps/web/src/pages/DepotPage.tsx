@@ -37,6 +37,7 @@ export function DepotPage() {
   const categories = useCategories();
   const [form, setForm] = useState<DepotForm>(EMPTY_FORM);
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const [preparing, setPreparing] = useState(false);
   const [etape, setEtape] = useState(0);
   const [errors, setErrors] = useState<DepotErrors>({});
   const [loaded, setLoaded] = useState(false);
@@ -368,7 +369,7 @@ export function DepotPage() {
           <section aria-labelledby="t-photos">
             <h1 id="t-photos">Photos</h1>
             <p className="sub">Des photos nettes, à la lumière du jour, font vendre plus vite.</p>
-            <PhotoManager photos={photos} onChange={changePhotos} error={errors.photos} />
+            <PhotoManager photos={photos} onChange={changePhotos} onBusyChange={setPreparing} error={errors.photos} />
           </section>
         )}
 
@@ -481,7 +482,7 @@ export function DepotPage() {
             </button>
           )}
           {etape < STEPS.length - 1 ? (
-            <button type="button" className="btn btn-primary" onClick={next}>
+            <button type="button" className="btn btn-primary" onClick={next} disabled={preparing}>
               Continuer
             </button>
           ) : (

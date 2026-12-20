@@ -37,10 +37,19 @@ function mockApi(handler: (c: Call, n: number) => Response | Promise<Response>) 
   });
 }
 
+const LOCAL_TICKET = {
+  provider: 'local',
+  uploadUrl: 'http://api/uploads/photos',
+  fileField: 'photo',
+  fields: {},
+  maxBytes: 5,
+};
 const okUpload = (c: Call, i: number) =>
-  c.url.endsWith('/uploads/photos')
-    ? respond(201, { publicId: `annonces/u1/p${i}.jpg`, url: `http://api/uploads/p${i}.jpg` })
-    : respond(201, { id: 'a1', slug: 'hp', titre: 'HP', statut: 'EN_ATTENTE' });
+  c.url.endsWith('/uploads/signature')
+    ? respond(200, LOCAL_TICKET)
+    : c.url.endsWith('/uploads/photos')
+      ? respond(201, { publicId: `annonces/u1/p${i}.jpg`, url: `http://api/uploads/p${i}.jpg` })
+      : respond(201, { id: 'a1', slug: 'hp', titre: 'HP', statut: 'EN_ATTENTE' });
 
 beforeEach(async () => {
   calls = [];
@@ -59,13 +68,14 @@ describe('publishDraft', () => {
     expect(res).toMatchObject({ id: 'a1', statut: 'EN_ATTENTE' });
     expect(progress).toEqual(['1/3', '2/3', '3/3', 'annonce']);
     expect(calls.map((c) => `${c.method} ${c.url.replace(/^.*?(\/[a-z/]+)$/, '$1')}`)).toEqual([
+      'POST /uploads/signature',
       'POST /uploads/photos',
       'POST /uploads/photos',
       'POST /uploads/photos',
       'POST /annonces',
     ]);
-    expect(calls[0].body).toBeInstanceOf(FormData);
-    const body = JSON.parse(calls[3].body as string);
+    expect(calls[1].body).toBeInstanceOf(FormData);
+    const body = JSON.parse(calls[4].body as string);
     expect(body).toMatchObject({
       titre: 'HP EliteBook 840 G6',
       prix: 185000,
@@ -73,9 +83,9 @@ describe('publishDraft', () => {
       telephone: '771234567',
       negociable: true,
       photos: [
-        { publicId: 'annonces/u1/p0.jpg', principale: true },
-        { publicId: 'annonces/u1/p1.jpg', principale: false },
+        { publicId: 'annonces/u1/p1.jpg', principale: true },
         { publicId: 'annonces/u1/p2.jpg', principale: false },
+        { publicId: 'annonces/u1/p3.jpg', principale: false },
       ],
     });
     expect(body.whatsapp).toBeUndefined();
@@ -84,7 +94,7 @@ describe('publishDraft', () => {
   });
 
   it('réseau coupé : rien n’est perdu, le nouvel essai reprend sans renvoyer les photos reçues', async () => {
-    mockApi((c, n) => (n === 1 ? Promise.reject(new TypeError('Failed to fetch')) : okUpload(c, n)));
+    mockApi((c, n) => (n === 2 ? Promise.reject(new TypeError('Failed to fetch')) : okUpload(c, n)));
     const err = await publishDraft().catch((e) => e);
     expect(err).toBeInstanceOf(PublishError);
     expect(err).toMatchObject({ retryable: true, message: PUBLISH_MESSAGES.network });

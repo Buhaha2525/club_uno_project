@@ -7,6 +7,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  Matches,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -42,6 +43,16 @@ export class PhotoInputDto {
   @IsString({ message: 'Photo invalide' })
   @MaxLength(200, { message: 'Photo invalide' })
   publicId!: string;
+
+  /** Réponse de Cloudinary (US-07) : version et signature de la photo reçue */
+  @IsOptional()
+  @IsInt({ message: 'Photo invalide' })
+  @Min(1, { message: 'Photo invalide' })
+  version?: number;
+
+  @IsOptional()
+  @Matches(/^[0-9a-f]{40}$/, { message: 'Photo invalide' })
+  signature?: string;
 
   @IsOptional()
   @IsBoolean({ message: 'Photo invalide' })

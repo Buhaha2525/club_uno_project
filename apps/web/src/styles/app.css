@@ -582,4 +582,6 @@ details.optional-block summary {
   background: #fdecea;
   color: #a93226;
 }
-a.btn { text-decoration: none; }
+a.btn {
+  text-decoration: none;
+}

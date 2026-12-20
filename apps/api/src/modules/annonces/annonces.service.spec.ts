@@ -42,9 +42,9 @@ function setup() {
   };
   const categories = { findActiveById: jest.fn().mockResolvedValue({ id: 'c1' }) };
   const storage = {
-    exists: jest.fn().mockResolvedValue(true),
-    urlOf: (p: string) => `http://x/uploads/${p}`,
-    save: jest.fn(),
+    verify: jest.fn(async (u: string, p: { publicId: string }) =>
+      p.publicId.startsWith(`annonces/${u}/`) ? `http://x/uploads/${p.publicId}` : null,
+    ),
   };
   const service = new AnnoncesService(db as never, categories as never, storage as never);
   return { service, db, annonceRepo, categories, storage, saved, inserted };
@@ -114,7 +114,7 @@ describe('AnnoncesService.create', () => {
     expect(await errorsOf(service.create(V, dto({ photos: [{ publicId: autre }] })))).toEqual({
       photos: PHOTO_NOT_RECEIVED,
     });
-    storage.exists.mockResolvedValue(false);
+    storage.verify.mockResolvedValue(null);
     expect(await errorsOf(service.create(V, dto()))).toEqual({ photos: PHOTO_NOT_RECEIVED });
   });
 });

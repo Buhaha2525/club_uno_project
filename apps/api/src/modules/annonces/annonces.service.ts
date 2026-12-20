@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { AnnonceStatut } from '../../common/enums';
 import { CategoriesService } from '../categories/categories.service';
-import { ownerPrefix, PHOTO_STORAGE, PhotoStorage } from '../uploads/photo-storage';
+import { PHOTO_STORAGE, PhotoStorage } from '../uploads/photo-storage';
 import { Annonce } from './annonce.entity';
 import { CreateAnnonceDto, phone9 } from './dto/create-annonce.dto';
 import { Photo } from './photo.entity';
@@ -56,9 +56,11 @@ export class AnnoncesService {
 
     const ids = dto.photos.map((p) => p.publicId);
     if (new Set(ids).size !== ids.length) throw invalid({ photos: 'La même photo est envoyée deux fois' });
-    for (const id of ids) {
-      if (!id.startsWith(ownerPrefix(vendeurId)) || !(await this.storage.exists(id)))
-        throw invalid({ photos: PHOTO_NOT_RECEIVED });
+    const urls: string[] = [];
+    for (const photo of dto.photos) {
+      const url = await this.storage.verify(vendeurId, photo);
+      if (!url) throw invalid({ photos: PHOTO_NOT_RECEIVED });
+      urls.push(url);
     }
     // Une seule photo principale : celle choisie, sinon la première.
     const principale = Math.max(
@@ -94,7 +96,7 @@ export class AnnoncesService {
           ids.map((publicId, position) => ({
             annonceId: annonce.id,
             publicId,
-            url: this.storage.urlOf(publicId),
+            url: urls[position],
             position,
             principale: position === principale,
           })),

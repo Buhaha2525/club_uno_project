@@ -8,6 +8,14 @@ import { saveSession } from '../lib/session';
 import { fakeSession, respond } from '../test-utils';
 import { PublishPage } from './PublishPage';
 
+const TICKET = {
+  provider: 'local',
+  uploadUrl: 'http://api/uploads/photos',
+  fileField: 'photo',
+  fields: {},
+  maxBytes: 1,
+};
+
 function Where() {
   const { pathname, state } = useLocation();
   return (
@@ -52,11 +60,13 @@ afterEach(() => vi.restoreAllMocks());
 describe('<PublishPage />', () => {
   it('publie puis ouvre l’espace vendeur avec le message de confirmation', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
-      String(url).endsWith('/uploads/photos')
-        ? respond(201, { publicId: 'annonces/u/p.jpg', url: 'u' })
-        : String(url).endsWith('/annonces')
-          ? respond(201, { id: 'a1', statut: 'EN_ATTENTE' })
-          : respond(200, {}),
+      String(url).endsWith('/uploads/signature')
+        ? respond(200, TICKET)
+        : String(url).endsWith('/uploads/photos')
+          ? respond(201, { publicId: 'annonces/u/p.jpg', url: 'u' })
+          : String(url).endsWith('/annonces')
+            ? respond(201, { id: 'a1', statut: 'EN_ATTENTE' })
+            : respond(200, {}),
     );
     setup();
     expect(await screen.findByText(/page \/vendeur/)).toHaveTextContent(
@@ -69,6 +79,7 @@ describe('<PublishPage />', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
       if (String(url).endsWith('/auth/me')) return respond(200, {});
       if (fail) throw new TypeError('offline');
+      if (String(url).endsWith('/uploads/signature')) return respond(200, TICKET);
       return String(url).endsWith('/uploads/photos')
         ? respond(201, { publicId: 'annonces/u/p.jpg', url: 'u' })
         : respond(201, { id: 'a1', statut: 'EN_ATTENTE' });

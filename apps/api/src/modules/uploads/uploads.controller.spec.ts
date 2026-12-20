@@ -1,14 +1,15 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CloudinaryPhotoStorage, LocalPhotoStorage } from './photo-storage';
 import { PhotoTooLargeFilter, UploadsController } from './uploads.controller';
 
 const JPEG = Buffer.from('ffd8ffe000104a464946', 'hex');
 
 describe('UploadsController', () => {
-  const storage = {
-    save: jest.fn().mockResolvedValue({ url: 'u', publicId: 'p' }),
-    exists: jest.fn(),
-    urlOf: jest.fn(),
-  };
+  const storage = new LocalPhotoStorage(mkdtempSync(join(tmpdir(), 'up-')), 'http://api');
+  jest.spyOn(storage, 'save').mockResolvedValue({ url: 'u', publicId: 'p' });
   const c = new UploadsController(storage);
   const user = { id: 'u1' } as never;
 
@@ -27,6 +28,25 @@ describe('UploadsController', () => {
     await expect(
       c.upload(user, { buffer: JPEG, size: 6 * 1024 * 1024, mimetype: 'image/jpeg' }),
     ).rejects.toBeInstanceOf(PayloadTooLargeException);
+  });
+
+  it('donne la façon d’envoyer les photos', () => {
+    expect(c.signature(user)).toMatchObject({ provider: 'local', uploadUrl: 'http://api/uploads/photos' });
+  });
+
+  it('avec Cloudinary, refuse l’envoi par le serveur et signe l’envoi direct', async () => {
+    const cloud = new UploadsController(
+      new CloudinaryPhotoStorage({ cloudName: 'c', apiKey: 'k', apiSecret: 's', folder: 'secondtech/annonces' }),
+    );
+    await expect(cloud.upload(user, { buffer: JPEG, size: JPEG.length, mimetype: 'image/jpeg' })).rejects.toMatchObject(
+      {
+        response: { code: 'PHOTO_STORAGE_EXTERNAL' },
+      },
+    );
+    expect(cloud.signature(user)).toMatchObject({
+      provider: 'cloudinary',
+      fields: { folder: 'secondtech/annonces/u1' },
+    });
   });
 
   it('traduit l’erreur de taille de multer', () => {

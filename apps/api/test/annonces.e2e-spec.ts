@@ -68,6 +68,13 @@ describe('Photos et annonces (e2e, US-06)', () => {
     token = await loginAs('771234567');
   });
 
+  it('POST /uploads/signature : en local, le navigateur envoie à POST /uploads/photos', async () => {
+    await http().post('/uploads/signature').expect(401);
+    const res = await http().post('/uploads/signature').set('Authorization', `Bearer ${token}`).expect(200);
+    expect(res.body).toMatchObject({ provider: 'local', fileField: 'photo', maxBytes: 5 * 1024 * 1024 });
+    expect(res.body.uploadUrl).toMatch(/\/uploads\/photos$/);
+  });
+
   describe('POST /uploads/photos', () => {
     it.each([
       [JPEG, 'jpg'],
