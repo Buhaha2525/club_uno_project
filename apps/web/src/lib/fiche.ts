@@ -1,5 +1,5 @@
 /** Fiche produit (US-14) : GET /annonces/:id. */
-import { api } from '../api/client';
+import { api, API_BASE } from '../api/client';
 import { Etat } from './annonce';
 
 export interface AnnoncePublique {
@@ -39,3 +39,9 @@ export const STATUT_APERCU: Record<AnnoncePublique['statut'], string> = {
   REJETEE: 'Aperçu : cette annonce a été refusée. Elle n’est pas visible par les acheteurs.',
   ARCHIVEE: 'Aperçu : cette annonce est archivée. Elle n’est plus visible par les acheteurs.',
 };
+
+/**
+ * Lien à partager (US-16) : page de l'API avec les balises Open Graph (photo, titre, prix) lues par
+ * WhatsApp et Facebook, qui renvoie aussitôt vers la fiche. La fiche elle-même n'a pas ces balises.
+ */
+export const partageUrl = (id: string) => `${API_BASE}/partage/annonce/${id}`;

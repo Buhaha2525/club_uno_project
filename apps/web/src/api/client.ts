@@ -2,6 +2,9 @@ import { clearSession, readSession } from '../lib/session';
 
 const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
+/** Adresse publique de l'API (liens de partage, US-16). */
+export const API_BASE = BASE.replace(/\/$/, '');
+
 /** Émis quand l'API refuse le jeton (expiré, invalide) : AuthProvider déconnecte et renvoie vers /connexion. */
 export const SESSION_EXPIRED_EVENT = 'secondtech:session-expiree';
 

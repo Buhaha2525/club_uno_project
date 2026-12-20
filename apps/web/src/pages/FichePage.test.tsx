@@ -210,14 +210,16 @@ describe('<FichePage />', () => {
     setup();
     await screen.findByRole('heading', { level: 1 });
     await user.click(screen.getByRole('button', { name: 'Partager l’annonce' }));
-    expect(share).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'HP EliteBook 840 G6', text: 'HP EliteBook 840 G6 – 185 000 FCFA' }),
-    );
+    expect(share).toHaveBeenCalledWith({
+      title: 'HP EliteBook 840 G6',
+      text: 'HP EliteBook 840 G6 – 185 000 FCFA',
+      url: `http://localhost:3000/partage/annonce/${ID}`, // lien avec aperçu (US-16)
+    });
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await user.click(screen.getByRole('button', { name: 'Partager l’annonce' }));
-    expect(writeText).toHaveBeenCalled();
+    expect(writeText).toHaveBeenCalledWith(`http://localhost:3000/partage/annonce/${ID}`);
     expect(await screen.findByText('Lien copié')).toBeInTheDocument();
   });
 

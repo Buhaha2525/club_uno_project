@@ -8,6 +8,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { HealthModule } from './modules/health/health.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
+import { PartageModule } from './modules/partage/partage.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
@@ -21,6 +22,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     HealthModule,
     UploadsModule,
     AnnoncesModule,
+    PartageModule,
   ],
 })
 export class AppModule {}
