@@ -7,7 +7,6 @@ import {
   IsEnum,
   IsIn,
   IsInt,
-  Matches,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -23,6 +22,9 @@ import { IsSenegalPhone } from '../../../common/is-senegal-phone.validator';
 import { normalizePhone } from '../../../common/phone.util';
 import { VILLES } from '../../auth/villes';
 import { PHOTOS_MAX } from '../photo.entity';
+import { PhotoInputDto } from './photo-input.dto';
+
+export { PhotoInputDto };
 
 /** Mêmes limites que le formulaire (apps/web/src/lib/annonce.ts). */
 export const ANNONCE_LIMITS = {
@@ -35,29 +37,9 @@ export const ANNONCE_LIMITS = {
   anneeMin: 1990,
 };
 
-const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
-const emptyToUndefined = ({ value }: { value: unknown }) =>
+export const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+export const emptyToUndefined = ({ value }: { value: unknown }) =>
   typeof value === 'string' && value.trim() === '' ? undefined : trim({ value });
-
-export class PhotoInputDto {
-  @IsString({ message: 'Photo invalide' })
-  @MaxLength(200, { message: 'Photo invalide' })
-  publicId!: string;
-
-  /** Réponse de Cloudinary (US-07) : version et signature de la photo reçue */
-  @IsOptional()
-  @IsInt({ message: 'Photo invalide' })
-  @Min(1, { message: 'Photo invalide' })
-  version?: number;
-
-  @IsOptional()
-  @Matches(/^[0-9a-f]{40}$/, { message: 'Photo invalide' })
-  signature?: string;
-
-  @IsOptional()
-  @IsBoolean({ message: 'Photo invalide' })
-  principale?: boolean;
-}
 
 export class CreateAnnonceDto {
   @Transform(trim)

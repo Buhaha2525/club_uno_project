@@ -213,4 +213,143 @@ describe('Photos et annonces (e2e, US-06)', () => {
       expect(res.body[0].thumb).toBe(res.body[0].photo); // stockage local : recadrage 4:3 fait par le site
     });
   });
+
+  describe('US-09 · GET /vendeur/annonces/:id et PATCH /annonces/:id', () => {
+    let id: string;
+    let photoIds: string[];
+    const patch = (b: object, annonce = id, t = token) =>
+      http().patch(`/annonces/${annonce}`).set('Authorization', `Bearer ${t}`).send(b);
+    const detail = (annonce = id, t = token) =>
+      http().get(`/vendeur/annonces/${annonce}`).set('Authorization', `Bearer ${t}`);
+    const setStatut = (statut: string, motif: string | null = null) =>
+      db.query(`UPDATE annonces SET statut = $2, motif_rejet = $3 WHERE id = $1`, [id, statut, motif]);
+    const row = async () => (await db.query(`SELECT * FROM annonces WHERE id = $1`, [id]))[0];
+
+    beforeEach(async () => {
+      photoIds = [(await upload(JPEG)).body.publicId, (await upload(PNG)).body.publicId];
+      id = (await create(body(photoIds.map((publicId) => ({ publicId })))).expect(201)).body.id;
+    });
+
+    it('GET : détail complet pour le formulaire, téléphone et photos compris', async () => {
+      const res = await detail().expect(200);
+      expect(res.body).toMatchObject({
+        id,
+        titre: 'HP EliteBook 840 G6 – i5, 16 Go',
+        categorie: { id: categorieId, slug: 'ordinateurs-portables' },
+        etat: 'TRES_BON_ETAT',
+        prix: 185000,
+        negociable: true,
+        ville: 'Dakar',
+        quartier: 'Plateau',
+        telephone: '771234567',
+        whatsapp: null,
+        marque: 'HP',
+        anneeAchat: 2022,
+        statut: 'EN_ATTENTE',
+        motifRejet: null,
+      });
+      expect(res.body.photos).toEqual([
+        expect.objectContaining({ publicId: photoIds[0], position: 0, principale: true }),
+        expect.objectContaining({ publicId: photoIds[1], position: 1, principale: false }),
+      ]);
+      expect(res.body.photos[0].thumb).toBe(res.body.photos[0].url);
+    });
+
+    it('GET : 403 pour l’annonce d’un autre vendeur, 404 inconnue ou mal formée, 401 sans session', async () => {
+      const autre = await loginAs('781234567');
+      expect((await detail(id, autre).expect(403)).body.code).toBe('ANNONCE_FORBIDDEN');
+      expect((await detail('00000000-0000-4000-8000-000000000000').expect(404)).body).toMatchObject({
+        code: 'ANNONCE_NOT_FOUND',
+        message: 'Annonce introuvable.',
+      });
+      await detail('pas-un-uuid').expect(404);
+      await http().get(`/vendeur/annonces/${id}`).expect(401);
+    });
+
+    it('PATCH : une annonce active modifiée repasse « En attente », seuls les champs envoyés changent', async () => {
+      await setStatut('ACTIVE');
+      const res = await patch({ prix: 170000, negociable: false }).expect(200);
+      expect(res.body).toMatchObject({ statut: 'EN_ATTENTE', prix: 170000, negociable: false, quartier: 'Plateau' });
+      expect(res.body.photos).toHaveLength(2);
+      const a = await row();
+      expect(a).toMatchObject({ statut: 'EN_ATTENTE', prix: 170000, titre: 'HP EliteBook 840 G6 – i5, 16 Go' });
+    });
+
+    it('PATCH : une annonce rejetée corrigée repasse en modération, motif de rejet effacé', async () => {
+      await setStatut('REJETEE', 'Photos floues');
+      const res = await patch({
+        description: 'Nouvelle description, photos refaites à la lumière du jour, PC nettoyé et testé, batterie 4 h.',
+      }).expect(200);
+      expect(res.body).toMatchObject({ statut: 'EN_ATTENTE', motifRejet: null });
+    });
+
+    it('PATCH : nouveau titre → nouveau slug (même suffixe) ; champs facultatifs effacés avec ""', async () => {
+      const avant = (await row()).slug as string;
+      await patch({ whatsapp: '78 765 43 21', titre: 'HP EliteBook 850 G7' }).expect(200);
+      let a = await row();
+      expect(a.whatsapp).toBe('787654321');
+      expect(a.slug).toBe(`hp-elitebook-850-g7-${avant.split('-').pop()}`);
+      await patch({ whatsapp: '', marque: null }).expect(200);
+      a = await row();
+      expect(a).toMatchObject({ whatsapp: null, marque: null, annee_achat: 2022 });
+    });
+
+    it('PATCH : les photos envoyées remplacent les anciennes (on peut en garder, en ajouter, changer la principale)', async () => {
+      const nouvelle = (await upload(WEBP)).body.publicId;
+      const res = await patch({
+        photos: [{ publicId: nouvelle, principale: true }, { publicId: photoIds[1] }],
+      }).expect(200);
+      expect(res.body.photos.map((p: { publicId: string; principale: boolean }) => [p.publicId, p.principale])).toEqual(
+        [
+          [nouvelle, true],
+          [photoIds[1], false],
+        ],
+      );
+      expect(await db.query(`SELECT count(*)::int AS n FROM photos WHERE annonce_id = $1`, [id])).toEqual([{ n: 2 }]);
+    });
+
+    it('PATCH : une photo invalide n’applique rien (transaction)', async () => {
+      await setStatut('ACTIVE');
+      const autre = await loginAs('781234567');
+      const sienne = (await upload(JPEG, 'b.jpg', autre)).body.publicId;
+      const res = await patch({ prix: 1000, photos: [{ publicId: sienne }] }).expect(400);
+      expect(res.body.errors.photos).toBe('Une photo n’a pas été reçue par le serveur : renvoyez-la.');
+      expect(await row()).toMatchObject({ statut: 'ACTIVE', prix: 185000 });
+      expect(await db.query(`SELECT public_id FROM photos WHERE annonce_id = $1 ORDER BY position`, [id])).toEqual(
+        photoIds.map((public_id) => ({ public_id })),
+      );
+    });
+
+    it('PATCH : 403 autre vendeur, 409 annonce vendue, 404 inconnue, 401 sans session', async () => {
+      const autre = await loginAs('781234567');
+      expect((await patch({ prix: 1000 }, id, autre).expect(403)).body.message).toBe(
+        'Vous ne pouvez modifier que vos propres annonces.',
+      );
+      await setStatut('VENDUE');
+      expect((await patch({ prix: 1000 }).expect(409)).body).toMatchObject({
+        code: 'ANNONCE_VENDUE',
+        message: 'Une annonce vendue ne peut plus être modifiée.',
+      });
+      expect((await row()).prix).toBe(185000);
+      await patch({ prix: 1000 }, '00000000-0000-4000-8000-000000000000').expect(404);
+      await http().patch(`/annonces/${id}`).send({ prix: 1000 }).expect(401);
+    });
+
+    it('PATCH : 400 en français (prix négatif, 0 ou 7 photos, corps vide), statut non modifiable', async () => {
+      expect((await patch({ prix: -5 }).expect(400)).body.errors.prix).toBe('Le prix doit être d’au moins 100 FCFA');
+      expect((await patch({ photos: [] }).expect(400)).body.errors.photos).toBe('Ajoutez au moins une photo');
+      const sept = Array.from({ length: 7 }, () => ({ publicId: photoIds[0] }));
+      expect((await patch({ photos: sept }).expect(400)).body.errors.photos).toBe('6 photos maximum');
+      expect((await patch({}).expect(400)).body).toMatchObject({
+        code: 'ANNONCE_EMPTY_UPDATE',
+        message: 'Aucune modification envoyée.',
+      });
+      // Un vendeur ne peut pas se publier lui-même.
+      expect((await patch({ statut: 'ACTIVE' }).expect(400)).body.errors.statut).toBe('Champ non autorisé');
+      expect(
+        (await patch({ clientRef: '3f1c2b8e-1d2a-4b6f-9c0d-123456789abc' }).expect(400)).body.errors.clientRef,
+      ).toBe('Champ non autorisé');
+      expect((await row()).statut).toBe('EN_ATTENTE');
+    });
+  });
 });

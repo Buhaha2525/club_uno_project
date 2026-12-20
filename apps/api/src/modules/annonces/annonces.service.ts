@@ -1,41 +1,42 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, QueryFailedError } from 'typeorm';
+import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { AnnonceStatut } from '../../common/enums';
 import { CategoriesService } from '../categories/categories.service';
 import { PHOTO_STORAGE, PhotoStorage } from '../uploads/photo-storage';
 import { thumb } from './annonce.mapper';
 import { Annonce } from './annonce.entity';
 import { CreateAnnonceDto, phone9 } from './dto/create-annonce.dto';
+import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto } from './dto/annonce-response.dto';
+import { PhotoInputDto } from './dto/photo-input.dto';
+import { UpdateAnnonceDto } from './dto/update-annonce.dto';
 import { Photo } from './photo.entity';
 import { slugify } from './slug';
 
-export interface AnnonceCreee {
-  id: string;
-  slug: string;
-  titre: string;
-  statut: AnnonceStatut;
-  /** false quand la même référence d'envoi avait déjà créé l'annonce (requête rejouée) */
-  nouvelle: boolean;
-}
-
-export interface MonAnnonce {
-  id: string;
-  slug: string;
-  titre: string;
-  prix: number;
-  statut: AnnonceStatut;
-  motifRejet: string | null;
-  vues: number;
-  createdAt: Date;
-  /** Photo principale, taille d'origine */
-  photo: string | null;
-  /** Vignette 4:3 de la photo principale (catalogue, listes) */
-  thumb: string | null;
-  nbPhotos: number;
-}
+export type AnnonceCreee = AnnonceCreeeDto;
+export type MonAnnonce = MonAnnonceDto;
 
 export const PHOTO_NOT_RECEIVED = 'Une photo n’a pas été reçue par le serveur : renvoyez-la.';
+
+export const ANNONCE_MESSAGES = {
+  notFound: 'Annonce introuvable.',
+  forbidden: 'Vous ne pouvez modifier que vos propres annonces.',
+  vendue: 'Une annonce vendue ne peut plus être modifiée.',
+  empty: 'Aucune modification envoyée.',
+  doublePhoto: 'La même photo est envoyée deux fois',
+  deuxPrincipales: 'Une seule photo principale par annonce',
+  categorie: 'Choisissez une catégorie dans la liste',
+};
+
+export const annonceNotFound = () =>
+  new NotFoundException({ code: 'ANNONCE_NOT_FOUND', message: ANNONCE_MESSAGES.notFound });
 
 const invalid = (errors: Record<string, string>) =>
   new BadRequestException({ statusCode: 400, message: 'Certains champs sont invalides', errors });
@@ -56,23 +57,8 @@ export class AnnoncesService {
     }
 
     if (!(await this.categories.findActiveById(dto.categorieId)))
-      throw invalid({ categorieId: 'Choisissez une catégorie dans la liste' });
-
-    const ids = dto.photos.map((p) => p.publicId);
-    if (new Set(ids).size !== ids.length) throw invalid({ photos: 'La même photo est envoyée deux fois' });
-    if (dto.photos.filter((p) => p.principale).length > 1)
-      throw invalid({ photos: 'Une seule photo principale par annonce' });
-    const urls: string[] = [];
-    for (const photo of dto.photos) {
-      const url = await this.storage.verify(vendeurId, photo);
-      if (!url) throw invalid({ photos: PHOTO_NOT_RECEIVED });
-      urls.push(url);
-    }
-    // Une seule photo principale : celle choisie, sinon la première.
-    const principale = Math.max(
-      0,
-      dto.photos.findIndex((p) => p.principale),
-    );
+      throw invalid({ categorieId: ANNONCE_MESSAGES.categorie });
+    const photos = await this.resolvePhotos(vendeurId, dto.photos);
 
     try {
       return await this.db.transaction(async (m) => {
@@ -98,15 +84,7 @@ export class AnnoncesService {
             clientRef: dto.clientRef ?? null,
           }),
         );
-        await m.getRepository(Photo).insert(
-          ids.map((publicId, position) => ({
-            annonceId: annonce.id,
-            publicId,
-            url: urls[position],
-            position,
-            principale: position === principale,
-          })),
-        );
+        await this.insertPhotos(m, annonce.id, photos);
         return { id: annonce.id, slug: annonce.slug, titre: annonce.titre, statut: annonce.statut, nouvelle: true };
       });
     } catch (e) {
@@ -135,4 +113,144 @@ export class AnnoncesService {
     );
     return rows.map((r) => ({ ...r, thumb: thumb(r.photo), nbPhotos: Number(r.nbPhotos) }));
   }
+
+  /** GET /vendeur/annonces/:id : détail complet, pour le propriétaire uniquement. */
+  async getMine(vendeurId: string, id: string): Promise<AnnonceDetailDto> {
+    const annonce = await this.db.getRepository(Annonce).findOne({ where: { id }, relations: { categorie: true } });
+    if (!annonce) throw annonceNotFound();
+    if (annonce.vendeurId !== vendeurId)
+      throw new ForbiddenException({ code: 'ANNONCE_FORBIDDEN', message: ANNONCE_MESSAGES.forbidden });
+    const photos = await this.db.getRepository(Photo).find({ where: { annonceId: id }, order: { position: 'ASC' } });
+    return toDetail(annonce, photos);
+  }
+
+  /**
+   * PATCH /annonces/:id : seuls les champs envoyés changent ; les photos envoyées remplacent les anciennes.
+   * Toute modification renvoie l'annonce en modération (EN_ATTENTE) et efface le motif de rejet.
+   */
+  async update(vendeurId: string, id: string, dto: UpdateAnnonceDto): Promise<AnnonceDetailDto> {
+    const changes = Object.entries(dto).filter(([, v]) => v !== undefined);
+    if (!changes.length)
+      throw new BadRequestException({ code: 'ANNONCE_EMPTY_UPDATE', message: ANNONCE_MESSAGES.empty });
+    if (dto.categorieId && !(await this.categories.findActiveById(dto.categorieId)))
+      throw invalid({ categorieId: ANNONCE_MESSAGES.categorie });
+
+    await this.db.transaction(async (m) => {
+      // Verrou : une vente ou une modération simultanée ne se croise pas avec la modification.
+      const annonce = await m.getRepository(Annonce).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!annonce) throw annonceNotFound();
+      if (annonce.vendeurId !== vendeurId)
+        throw new ForbiddenException({ code: 'ANNONCE_FORBIDDEN', message: ANNONCE_MESSAGES.forbidden });
+      if (annonce.statut === AnnonceStatut.VENDUE)
+        throw new ConflictException({ code: 'ANNONCE_VENDUE', message: ANNONCE_MESSAGES.vendue });
+
+      let photos: ResolvedPhoto[] | null = null;
+      if (dto.photos) {
+        // Les photos déjà sur l'annonce sont gardées telles quelles ; les nouvelles sont vérifiées.
+        const actuelles = await m.getRepository(Photo).find({ where: { annonceId: id } });
+        const urls = new Map(actuelles.map((p) => [p.publicId, p.url]));
+        photos = await this.resolvePhotos(vendeurId, dto.photos, urls);
+      }
+
+      const set: Partial<Annonce> = {
+        statut: AnnonceStatut.EN_ATTENTE,
+        motifRejet: null,
+      };
+      if (dto.titre !== undefined) {
+        set.titre = dto.titre;
+        // Nouveau titre → nouveau slug, même suffixe : il reste unique et lisible.
+        set.slug = slugify(dto.titre, annonce.slug.split('-').pop());
+      }
+      if (dto.categorieId !== undefined) set.categorieId = dto.categorieId;
+      if (dto.etat !== undefined) set.etat = dto.etat;
+      if (dto.description !== undefined) set.description = dto.description;
+      if (dto.prix !== undefined) set.prix = dto.prix;
+      if (dto.negociable !== undefined) set.negociable = dto.negociable;
+      if (dto.ville !== undefined) set.ville = dto.ville;
+      if (dto.quartier !== undefined) set.quartier = dto.quartier;
+      if (dto.telephone !== undefined) set.telephone = phone9(dto.telephone);
+      if (dto.whatsapp !== undefined) set.whatsapp = dto.whatsapp === null ? null : phone9(dto.whatsapp);
+      if (dto.marque !== undefined) set.marque = dto.marque;
+      if (dto.anneeAchat !== undefined) set.anneeAchat = dto.anneeAchat;
+      if (dto.couleur !== undefined) set.couleur = dto.couleur;
+      if (dto.reference !== undefined) set.reference = dto.reference;
+      await m.getRepository(Annonce).update({ id }, set);
+
+      if (photos) {
+        await m.getRepository(Photo).delete({ annonceId: id });
+        await this.insertPhotos(m, id, photos);
+      }
+    });
+    return this.getMine(vendeurId, id);
+  }
+
+  /**
+   * Photos envoyées → URL vérifiées, dans l'ordre, avec une seule principale (celle choisie, sinon la première).
+   * `connues` : photos déjà sur l'annonce (modification), acceptées sans nouvelle vérification.
+   */
+  private async resolvePhotos(
+    vendeurId: string,
+    input: PhotoInputDto[],
+    connues: Map<string, string> = new Map(),
+  ): Promise<ResolvedPhoto[]> {
+    const ids = input.map((p) => p.publicId);
+    if (new Set(ids).size !== ids.length) throw invalid({ photos: ANNONCE_MESSAGES.doublePhoto });
+    if (input.filter((p) => p.principale).length > 1) throw invalid({ photos: ANNONCE_MESSAGES.deuxPrincipales });
+    const principale = Math.max(
+      0,
+      input.findIndex((p) => p.principale),
+    );
+    const out: ResolvedPhoto[] = [];
+    for (const [position, photo] of input.entries()) {
+      const url = connues.get(photo.publicId) ?? (await this.storage.verify(vendeurId, photo));
+      if (!url) throw invalid({ photos: PHOTO_NOT_RECEIVED });
+      out.push({ publicId: photo.publicId, url, position, principale: position === principale });
+    }
+    return out;
+  }
+
+  private insertPhotos(m: EntityManager, annonceId: string, photos: ResolvedPhoto[]) {
+    return m.getRepository(Photo).insert(photos.map((p) => ({ ...p, annonceId })));
+  }
+}
+
+interface ResolvedPhoto {
+  publicId: string;
+  url: string;
+  position: number;
+  principale: boolean;
+}
+
+function toDetail(a: Annonce, photos: Photo[]): AnnonceDetailDto {
+  return {
+    id: a.id,
+    slug: a.slug,
+    titre: a.titre,
+    categorie: { id: a.categorie!.id, nom: a.categorie!.nom, slug: a.categorie!.slug },
+    etat: a.etat,
+    description: a.description,
+    prix: a.prix,
+    negociable: a.negociable,
+    ville: a.ville,
+    quartier: a.quartier,
+    telephone: a.telephone,
+    whatsapp: a.whatsapp,
+    marque: a.marque,
+    anneeAchat: a.anneeAchat,
+    couleur: a.couleur,
+    reference: a.reference,
+    statut: a.statut,
+    motifRejet: a.motifRejet,
+    vues: a.vues,
+    publieeLe: a.publieeLe,
+    createdAt: a.createdAt,
+    updatedAt: a.updatedAt,
+    photos: photos.map((p) => ({
+      publicId: p.publicId,
+      url: p.url,
+      thumb: thumb(p.url),
+      position: p.position,
+      principale: p.principale,
+    })),
+  };
 }
