@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { DraftPhoto } from '../lib/draft';
@@ -16,10 +16,20 @@ function Harness({ initial = [] as DraftPhoto[], error }: { initial?: DraftPhoto
   return (
     <>
       <PhotoManager photos={photos} onChange={setPhotos} error={error} />
-      <p data-testid="noms">{photos.map((p) => p.name).join(',')}</p>
+      <p data-testid="noms">{photos.map((p) => `${p.name}${p.principale ? '*' : ''}`).join(',')}</p>
     </>
   );
 }
+
+const fourPhotos = () =>
+  ['a', 'b', 'c', 'd'].map((id, i) => ({
+    id,
+    name: `${id}.webp`,
+    type: 'image/webp',
+    size: 1,
+    blob: new Blob(),
+    principale: i === 0,
+  }));
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -80,7 +90,7 @@ describe('preparePhotos', () => {
 });
 
 describe('<PhotoManager />', () => {
-  it('ajoute des photos, en fait une principale et les supprime', async () => {
+  it('ajoute des photos : la première ajoutée est la principale ; suppression en un geste', async () => {
     const user = userEvent.setup({ applyAccept: false });
     render(<Harness />);
     await user.upload(screen.getByLabelText('Choisir des photos'), [
@@ -88,14 +98,57 @@ describe('<PhotoManager />', () => {
       file('b.jpg'),
       file('x.pdf', 'application/pdf'),
     ]);
-    expect(await screen.findByText('a.jpg,b.jpg')).toBeInTheDocument();
+    expect(await screen.findByText('a.jpg*,b.jpg')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('« x.pdf » : format non accepté');
     expect(screen.getByText(/2\/6 photos/)).toBeInTheDocument();
-    expect(screen.getByText('Principale')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Mettre la photo 2 en principale' }));
-    expect(screen.getByTestId('noms')).toHaveTextContent('b.jpg,a.jpg');
-    await user.click(screen.getByRole('button', { name: 'Supprimer la photo 1' }));
-    expect(screen.getByTestId('noms')).toHaveTextContent(/^a\.jpg$/);
+    expect(screen.getAllByText('★ Principale')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Supprimer la photo 2' }));
+    expect(screen.getByTestId('noms')).toHaveTextContent(/^a\.jpg\*$/);
+    // une seule photo : rien à réordonner
+    expect(screen.queryByRole('button', { name: /Déplacer/ })).not.toBeInTheDocument();
+  });
+
+  it('☆ choisit la 3e photo comme principale sans changer l’ordre ; la supprimer rend la 1re principale', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={fourPhotos()} />);
+    await user.click(screen.getByRole('button', { name: 'Choisir la photo 3 comme photo principale' }));
+    expect(screen.getByTestId('noms')).toHaveTextContent('a.webp,b.webp,c.webp*,d.webp');
+    expect(screen.getAllByText('★ Principale')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Choisir la photo 3 comme photo principale' })).not.toBeInTheDocument();
+    expect(screen.getByText('Photo 3 choisie comme photo principale')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Supprimer la photo 3' }));
+    expect(screen.getByTestId('noms')).toHaveTextContent('a.webp*,b.webp,d.webp');
+  });
+
+  it('réordonne au clavier (flèches) en gardant le focus sur la photo déplacée', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={fourPhotos()} />);
+    screen.getByRole('button', { name: /Déplacer la photo 1/ }).focus();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(screen.getByTestId('noms')).toHaveTextContent('b.webp,c.webp,a.webp*,d.webp');
+    expect(screen.getByRole('button', { name: /Déplacer la photo 3/ })).toHaveFocus();
+    expect(screen.getByText('Photo déplacée en position 3 sur 4')).toBeInTheDocument();
+    await user.keyboard('{ArrowLeft}{Enter}');
+    expect(screen.getByTestId('noms')).toHaveTextContent('b.webp,a.webp*,c.webp,d.webp');
+  });
+
+  it('réordonne par glisser-déposer (doigt ou souris)', () => {
+    render(<Harness initial={fourPhotos()} />);
+    const tiles = screen.getAllByRole('listitem');
+    const handle = screen.getByRole('button', { name: /Déplacer la photo 4/ });
+    const spy = vi.fn((_x: number, y: number) => tiles[y]);
+    Object.defineProperty(document, 'elementFromPoint', { value: spy, configurable: true });
+    fireEvent.pointerDown(handle, { pointerId: 1, clientX: 0, clientY: 3 });
+    expect(tiles[3]).toHaveClass('is-dragging');
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 0, clientY: 0 });
+    expect(tiles[0]).toHaveClass('is-over');
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+    expect(screen.getByTestId('noms')).toHaveTextContent('d.webp,a.webp*,b.webp,c.webp');
+    // un glissé annulé ne change rien
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Déplacer la photo 1/ }), { pointerId: 2 });
+    fireEvent.pointerCancel(screen.getByRole('button', { name: /Déplacer la photo 1/ }), { pointerId: 2 });
+    expect(screen.getByTestId('noms')).toHaveTextContent('d.webp,a.webp*,b.webp,c.webp');
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
   });
 
   it('désactive l’ajout à 6 photos et affiche l’erreur reçue', () => {

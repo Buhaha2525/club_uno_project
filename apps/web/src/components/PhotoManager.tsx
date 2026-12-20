@@ -1,7 +1,8 @@
-import { ChangeEvent, useEffect, useRef, useState } from 'react';
+import { ChangeEvent, KeyboardEvent, PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 import { PHOTOS_MAX } from '../lib/annonce';
 import { canCompress, compressPhoto, RAW_MAX_BYTES, renameFor, UnreadableImageError } from '../lib/compress';
 import { DraftPhoto } from '../lib/draft';
+import { ensurePrincipale, movePhoto, removePhoto, setPrincipale } from '../lib/photos';
 
 /**
  * Sélection des photos (CDC Épic 6, US-07) : 1 à 6, JPEG/PNG/WEBP, 5 Mo max chacune.
@@ -99,7 +100,7 @@ export function PhotoManager({ photos, onChange, onBusyChange, error }: Props) {
     try {
       const { prepared, refused } = await preparePhotos(first.accepted, (fait, total) => setProgress({ fait, total }));
       setRefused([...first.refused, ...refused]);
-      if (prepared.length) onChange([...photos, ...prepared]);
+      if (prepared.length) onChange(ensurePrincipale([...photos, ...prepared]));
     } finally {
       setProgress(null);
       onBusyChange?.(false);
@@ -108,12 +109,60 @@ export function PhotoManager({ photos, onChange, onBusyChange, error }: Props) {
 
   const remove = (id: string) => {
     setRefused([]);
-    onChange(photos.filter((p) => p.id !== id));
+    onChange(removePhoto(photos, id));
+    setAnnonce('Photo supprimée');
   };
-  const makeCover = (id: string) => {
-    const p = photos.find((x) => x.id === id)!;
-    onChange([p, ...photos.filter((x) => x.id !== id)]);
+  const choose = (id: string, i: number) => {
+    onChange(setPrincipale(photos, id));
+    setAnnonce(`Photo ${i + 1} choisie comme photo principale`);
   };
+  const move = (from: number, to: number, focus = false) => {
+    const next = movePhoto(photos, from, to);
+    if (next === photos) return;
+    onChange(next);
+    const pos = next.indexOf(photos[from]) + 1;
+    setAnnonce(`Photo déplacée en position ${pos} sur ${next.length}`);
+    if (focus) focusHandle.current = photos[from].id;
+  };
+
+  // Glisser-déposer au doigt ou à la souris (événements « pointer », compatibles Android et iPhone).
+  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
+  const focusHandle = useRef<string | null>(null);
+  const handles = useRef(new Map<string, HTMLButtonElement>());
+  useEffect(() => {
+    if (focusHandle.current) handles.current.get(focusHandle.current)?.focus();
+    focusHandle.current = null;
+  }, [photos]);
+
+  const indexAt = (x: number, y: number) => {
+    const el = document.elementFromPoint?.(x, y)?.closest<HTMLElement>('[data-photo-index]');
+    return el ? Number(el.dataset.photoIndex) : null;
+  };
+  const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>, i: number) => {
+    if (busy) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId); // le glissé continue même si le doigt sort de la poignée
+    } catch {
+      /* pointeur déjà relâché : sans importance */
+    }
+    setDrag({ from: i, over: i });
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!drag) return;
+    const over = indexAt(e.clientX, e.clientY);
+    if (over !== null && over !== drag.over) setDrag({ ...drag, over });
+  };
+  const onPointerUp = () => {
+    if (drag) move(drag.from, drag.over);
+    setDrag(null);
+  };
+  const onHandleKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const delta = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (delta === undefined) return;
+    e.preventDefault();
+    move(i, i + delta, true);
+  };
+  const [annonce, setAnnonce] = useState('');
 
   return (
     <div>
@@ -158,26 +207,47 @@ export function PhotoManager({ photos, onChange, onBusyChange, error }: Props) {
         </p>
       ))}
 
+      <p className="sr-only" aria-live="polite">
+        {annonce}
+      </p>
+
       {photos.length > 0 && (
         <>
           <p className="hint photo-count">
-            {photos.length}/{PHOTOS_MAX} photos · la première est la photo principale
+            {photos.length}/{PHOTOS_MAX} photos · ☆ choisit la photo du catalogue · ⠿ pour réordonner
           </p>
           <ul className="photo-grid">
             {photos.map((p, i) => (
-              <li key={p.id} className="photo-tile">
-                {urls.get(p.id) ? <img src={urls.get(p.id)} alt={`Photo ${i + 1}`} /> : <span>{p.name}</span>}
-                {i === 0 ? (
-                  <span className="photo-badge">Principale</span>
+              <li
+                key={p.id}
+                data-photo-index={i}
+                className={[
+                  'photo-tile',
+                  p.principale ? 'is-principale' : '',
+                  drag?.from === i ? 'is-dragging' : '',
+                  drag && drag.from !== i && drag.over === i ? 'is-over' : '',
+                ].join(' ')}
+              >
+                {urls.get(p.id) ? (
+                  <img
+                    src={urls.get(p.id)}
+                    alt={`Photo ${i + 1}${p.principale ? ' (principale)' : ''}`}
+                    draggable={false}
+                  />
+                ) : (
+                  <span>{p.name}</span>
+                )}
+                {p.principale ? (
+                  <span className="photo-badge">★ Principale</span>
                 ) : (
                   <button
                     type="button"
                     className="photo-cover"
-                    onClick={() => makeCover(p.id)}
+                    onClick={() => choose(p.id, i)}
                     disabled={busy}
-                    aria-label={`Mettre la photo ${i + 1} en principale`}
+                    aria-label={`Choisir la photo ${i + 1} comme photo principale`}
                   >
-                    ★
+                    ☆
                   </button>
                 )}
                 <button
@@ -189,6 +259,25 @@ export function PhotoManager({ photos, onChange, onBusyChange, error }: Props) {
                 >
                   ×
                 </button>
+                {photos.length > 1 && (
+                  <button
+                    type="button"
+                    className="photo-handle"
+                    ref={(el) => {
+                      if (el) handles.current.set(p.id, el);
+                      else handles.current.delete(p.id);
+                    }}
+                    onPointerDown={(e) => onPointerDown(e, i)}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                    onPointerCancel={() => setDrag(null)}
+                    onKeyDown={(e) => onHandleKey(e, i)}
+                    disabled={busy}
+                    aria-label={`Déplacer la photo ${i + 1} (flèches gauche et droite)`}
+                  >
+                    ⠿
+                  </button>
+                )}
               </li>
             ))}
           </ul>

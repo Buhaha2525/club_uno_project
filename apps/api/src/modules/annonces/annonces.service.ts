@@ -4,6 +4,7 @@ import { DataSource, QueryFailedError } from 'typeorm';
 import { AnnonceStatut } from '../../common/enums';
 import { CategoriesService } from '../categories/categories.service';
 import { PHOTO_STORAGE, PhotoStorage } from '../uploads/photo-storage';
+import { thumb } from './annonce.mapper';
 import { Annonce } from './annonce.entity';
 import { CreateAnnonceDto, phone9 } from './dto/create-annonce.dto';
 import { Photo } from './photo.entity';
@@ -27,7 +28,10 @@ export interface MonAnnonce {
   motifRejet: string | null;
   vues: number;
   createdAt: Date;
+  /** Photo principale, taille d'origine */
   photo: string | null;
+  /** Vignette 4:3 de la photo principale (catalogue, listes) */
+  thumb: string | null;
   nbPhotos: number;
 }
 
@@ -56,6 +60,8 @@ export class AnnoncesService {
 
     const ids = dto.photos.map((p) => p.publicId);
     if (new Set(ids).size !== ids.length) throw invalid({ photos: 'La même photo est envoyée deux fois' });
+    if (dto.photos.filter((p) => p.principale).length > 1)
+      throw invalid({ photos: 'Une seule photo principale par annonce' });
     const urls: string[] = [];
     for (const photo of dto.photos) {
       const url = await this.storage.verify(vendeurId, photo);
@@ -120,13 +126,13 @@ export class AnnoncesService {
 
   /** Annonces du vendeur connecté, plus récentes d'abord (liste détaillée et onglets : US-17). */
   async listMine(vendeurId: string): Promise<MonAnnonce[]> {
-    const rows: Array<Omit<MonAnnonce, 'nbPhotos'> & { nbPhotos: string }> = await this.db.query(
+    const rows: Array<Omit<MonAnnonce, 'nbPhotos' | 'thumb'> & { nbPhotos: string }> = await this.db.query(
       `SELECT a.id, a.slug, a.titre, a.prix, a.statut, a.motif_rejet AS "motifRejet", a.vues, a.created_at AS "createdAt",
               (SELECT p.url FROM photos p WHERE p.annonce_id = a.id AND p.principale LIMIT 1) AS photo,
               (SELECT count(*) FROM photos p WHERE p.annonce_id = a.id) AS "nbPhotos"
          FROM annonces a WHERE a.vendeur_id = $1 ORDER BY a.created_at DESC`,
       [vendeurId],
     );
-    return rows.map((r) => ({ ...r, nbPhotos: Number(r.nbPhotos) }));
+    return rows.map((r) => ({ ...r, thumb: thumb(r.photo), nbPhotos: Number(r.nbPhotos) }));
   }
 }

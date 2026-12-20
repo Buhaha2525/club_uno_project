@@ -93,6 +93,19 @@ describe('publishDraft', () => {
     expect(await loadDraft()).toBeNull();
   });
 
+  it('envoie la photo principale choisie (US-08), pas forcément la première', async () => {
+    await saveDraft({
+      form,
+      photos: [photo('a'), photo('b'), { ...photo('c'), principale: true }],
+      etape: 2,
+      aPublier: true,
+    });
+    mockApi(okUpload);
+    await publishDraft();
+    const body = JSON.parse(calls.at(-1)!.body as string);
+    expect(body.photos.map((p: { principale: boolean }) => p.principale)).toEqual([false, false, true]);
+  });
+
   it('réseau coupé : rien n’est perdu, le nouvel essai reprend sans renvoyer les photos reçues', async () => {
     mockApi((c, n) => (n === 2 ? Promise.reject(new TypeError('Failed to fetch')) : okUpload(c, n)));
     const err = await publishDraft().catch((e) => e);

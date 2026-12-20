@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { PhotoManager } from '../components/PhotoManager';
+import { ensurePrincipale } from '../lib/photos';
 import {
   ANNEE_MIN,
   DepotErrors,
@@ -53,7 +54,7 @@ export function DepotPage() {
       if (!alive) return;
       if (d && !isEmpty(d.form, d.photos)) {
         setForm({ ...EMPTY_FORM, ...d.form });
-        setPhotos(d.photos);
+        setPhotos(ensurePrincipale(d.photos));
         setEtape(Math.min(Math.max(d.etape, 0), STEPS.length - 1));
         setRestored(true);
       }

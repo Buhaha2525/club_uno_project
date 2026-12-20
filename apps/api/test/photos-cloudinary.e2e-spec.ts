@@ -126,6 +126,13 @@ describe('Photos Cloudinary (e2e, US-07)', () => {
     ]);
   });
 
+  it('GET /vendeur/annonces : vignette 4:3 recadrée par Cloudinary sur la photo principale', async () => {
+    const res = await http().get('/vendeur/annonces').set('Authorization', `Bearer ${token}`).expect(200);
+    expect(res.body[0].thumb).toBe(
+      `https://res.cloudinary.com/secondtech-test/image/upload/c_fill,g_auto,ar_4:3,w_480/f_auto,q_auto/v1766000200/secondtech/annonces/${userId}/bbb222`,
+    );
+  });
+
   it('POST /annonces refuse une photo non signée, falsifiée ou d’un autre vendeur', async () => {
     const send = (photos: object[]) =>
       http().post('/annonces').set('Authorization', `Bearer ${token}`).send(annonce(photos)).expect(400);

@@ -114,6 +114,19 @@ describe('AnnoncesService.create', () => {
     expect(await errorsOf(service.create(V, dto({ photos: [{ publicId: autre }] })))).toEqual({
       photos: PHOTO_NOT_RECEIVED,
     });
+    expect(
+      await errorsOf(
+        service.create(
+          V,
+          dto({
+            photos: [
+              { publicId: pid(1), principale: true },
+              { publicId: pid(2), principale: true },
+            ],
+          }),
+        ),
+      ),
+    ).toEqual({ photos: 'Une seule photo principale par annonce' });
     storage.verify.mockResolvedValue(null);
     expect(await errorsOf(service.create(V, dto()))).toEqual({ photos: PHOTO_NOT_RECEIVED });
   });
@@ -124,7 +137,7 @@ describe('AnnoncesService.listMine / controller', () => {
     const { service, db } = setup();
     db.query.mockResolvedValue([{ id: 'a1', nbPhotos: '3' }]);
     const c = new AnnoncesController(service);
-    await expect(c.mine({ id: V } as never)).resolves.toEqual([{ id: 'a1', nbPhotos: 3 }]);
+    await expect(c.mine({ id: V } as never)).resolves.toEqual([{ id: 'a1', thumb: null, nbPhotos: 3 }]);
     expect(db.query.mock.calls[0][1]).toEqual([V]);
     await expect(c.create({ id: V } as never, dto())).resolves.toMatchObject({ nouvelle: true });
   });

@@ -189,6 +189,14 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - À la création de l'annonce, l'API revérifie la réponse signée de Cloudinary (`public_id` + `version`), sans appel réseau : impossible d'utiliser une photo qui n'est pas passée par notre compte ou qui appartient à un autre vendeur.
 - Activer Cloudinary : `PHOTO_STORAGE=cloudinary` + `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` dans `.env` (aucun « upload preset » à créer).
 
+### US-08 — Photo principale, suppression et ordre des photos
+
+- « × » supprime une photo en un geste. « ☆ » choisit la photo principale (bandeau orange « ★ Principale »), une seule à la fois, sans changer l'ordre.
+- Par défaut, la première photo ajoutée est la principale. Si on supprime la principale, la première photo restante le devient.
+- « ⠿ » réordonne les photos par glisser-déposer, au doigt ou à la souris (événements « pointer »), ou au clavier avec les flèches.
+- API : ordre (`position`) et photo principale enregistrés à la création ; plus d'une principale → 400. L'index unique partiel `uq_photos_principale` reste la garantie en base.
+- Vignette 4:3 : `annonce.mapper.ts` → `thumb()` ajoute `c_fill,g_auto,ar_4:3,w_480` aux URL Cloudinary (recadrage sur le sujet, une photo en portrait devient une vignette 4:3). En stockage local, le site recadre en CSS (`aspect-ratio: 4/3`).
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

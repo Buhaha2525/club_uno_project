@@ -11,6 +11,8 @@ interface MonAnnonce {
   statut: 'EN_ATTENTE' | 'ACTIVE' | 'VENDUE' | 'ARCHIVEE' | 'REJETEE';
   motifRejet: string | null;
   photo: string | null;
+  /** Vignette 4:3 de la photo principale (US-08) */
+  thumb?: string | null;
   nbPhotos: number;
 }
 
@@ -77,7 +79,11 @@ export function VendeurPage() {
         <ul className="mes-annonces">
           {annonces?.map((a) => (
             <li key={a.id} className="card mes-annonces-item">
-              {a.photo ? <img src={a.photo} alt="" /> : <span className="ph-empty" aria-hidden="true" />}
+              {(a.thumb ?? a.photo) ? (
+                <img src={(a.thumb ?? a.photo)!} alt="" className="thumb-43" loading="lazy" />
+              ) : (
+                <span className="ph-empty thumb-43" aria-hidden="true" />
+              )}
               <div style={{ minWidth: 0 }}>
                 <p className="ma-titre">{a.titre}</p>
                 <p className="ma-prix">{formatPrix(String(a.prix))} FCFA</p>
