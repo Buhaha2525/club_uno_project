@@ -7,6 +7,7 @@
 import { api, ApiError } from '../api/client';
 import { clearDraft, Draft, loadDraft, saveDraft } from './draft';
 import { normalizePhone } from './phone';
+import { ensurePrincipale } from './photos';
 import { getUploadTicket, uploadPhoto } from './upload';
 
 export type PublishProgress = { etape: 'photos'; numero: number; total: number } | { etape: 'annonce' };
@@ -51,7 +52,7 @@ const toError = (e: unknown): PublishError => {
   return new PublishError(PUBLISH_MESSAGES.generic, true);
 };
 
-/** Corps de POST /annonces à partir du brouillon ; la première photo est la principale (US-05). */
+/** Corps de POST /annonces à partir du brouillon : photos dans l'ordre choisi, avec la principale (US-08). */
 export function annonceBody(d: Draft) {
   const f = d.form;
   return {
@@ -69,11 +70,11 @@ export function annonceBody(d: Draft) {
     anneeAchat: f.anneeAchat ? Number(f.anneeAchat) : undefined,
     couleur: f.couleur.trim() || undefined,
     reference: f.reference.trim() || undefined,
-    photos: d.photos.map(({ uploaded }, i) => ({
+    photos: ensurePrincipale(d.photos).map(({ uploaded, principale }) => ({
       publicId: uploaded!.publicId,
       version: uploaded!.version,
       signature: uploaded!.signature,
-      principale: i === 0,
+      principale: Boolean(principale),
     })),
     clientRef: d.clientRef,
   };

@@ -32,6 +32,7 @@ describe('<VendeurPage />', () => {
               statut: 'EN_ATTENTE',
               motifRejet: null,
               photo: 'http://x/p.jpg',
+              thumb: 'http://x/4x3/p.jpg',
               nbPhotos: 3,
             },
             {
@@ -52,6 +53,7 @@ describe('<VendeurPage />', () => {
     expect(screen.getByText('185 000 FCFA')).toBeInTheDocument();
     expect(screen.getByText('En attente')).toBeInTheDocument();
     expect(screen.getByText('3 photo(s)')).toBeInTheDocument();
+    expect(document.querySelector('img.thumb-43')).toHaveAttribute('src', 'http://x/4x3/p.jpg');
     expect(screen.getByText('Motif : Photos floues')).toBeInTheDocument();
   });
 

@@ -194,9 +194,9 @@ describe('Photos et annonces (e2e, US-06)', () => {
   });
 
   describe('GET /vendeur/annonces', () => {
-    it('liste seulement mes annonces, avec la photo principale', async () => {
+    it('liste seulement mes annonces, avec la photo principale choisie (pas forcément la première)', async () => {
       const ids = [(await upload(JPEG)).body.publicId, (await upload(PNG)).body.publicId];
-      await create(body(ids.map((publicId) => ({ publicId })))).expect(201);
+      await create(body(ids.map((publicId, i) => ({ publicId, principale: i === 1 })))).expect(201);
       const autre = await loginAs('781234567');
       const sienne = (await upload(JPEG, 'b.jpg', autre)).body.publicId;
       await create(body([{ publicId: sienne }], { titre: 'Imprimante Canon Pixma' }), autre).expect(201);
@@ -209,7 +209,8 @@ describe('Photos et annonces (e2e, US-06)', () => {
         nbPhotos: 2,
         prix: 185000,
       });
-      expect(res.body[0].photo).toContain(ids[0]);
+      expect(res.body[0].photo).toContain(ids[1]);
+      expect(res.body[0].thumb).toBe(res.body[0].photo); // stockage local : recadrage 4:3 fait par le site
     });
   });
 });
