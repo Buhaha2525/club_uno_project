@@ -22,11 +22,17 @@ describe('filtres dans l’adresse', () => {
       prixMax: '150000',
       ville: 'Dakar',
       q: 'iphone',
+      sort: 'recent',
     });
     expect(filtersToParams(f).toString()).toBe(
       'categorie=telephones-et-tablettes&etat=occasion&prixMin=50000&prixMax=150000&ville=Dakar&q=iphone',
     );
     expect(filtersToParams(EMPTY_FILTERS).toString()).toBe('');
+    // tri (US-13) : absent de l'adresse quand c'est « plus récent »
+    expect(parse('sort=prix_asc&ville=Dakar').sort).toBe('prix_asc');
+    expect(filtersToParams(parse('sort=prix_desc&q=hp')).toString()).toBe('q=hp&sort=prix_desc');
+    expect(filtersToParams(parse('sort=recent')).toString()).toBe('');
+    expect(parse('sort=prix').sort).toBe('recent');
   });
 
   it('ignore les valeurs inconnues d’un lien modifié à la main', () => {

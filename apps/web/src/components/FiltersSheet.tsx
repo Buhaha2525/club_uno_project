@@ -177,7 +177,11 @@ export function FiltersSheet({ initial, categories, onApply, onClose }: Props) {
           </div>
 
           <div className="sheet-actions">
-            <button type="button" className="btn btn-ghost" onClick={() => setF({ ...EMPTY_FILTERS, q: f.q })}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setF({ ...EMPTY_FILTERS, q: f.q, sort: f.sort })}
+            >
               Réinitialiser
             </button>
             <button type="submit" className="btn btn-primary" disabled={invalid}>

@@ -6,7 +6,16 @@ import { FiltersSheet } from '../components/FiltersSheet';
 import { Header } from '../components/Header';
 import { useCategories } from '../lib/categories';
 import { AnnonceCard as Card, fetchCatalogue } from '../lib/catalogue';
-import { activeChips, countFilters, EMPTY_FILTERS, Filters, filtersToParams, parseFilters } from '../lib/filters';
+import {
+  activeChips,
+  countFilters,
+  EMPTY_FILTERS,
+  Filters,
+  filtersToParams,
+  parseFilters,
+  Tri,
+  TRIS,
+} from '../lib/filters';
 
 const NETWORK_ERROR = 'Impossible de charger les annonces. Vérifiez votre connexion.';
 
@@ -73,7 +82,8 @@ export function CataloguePage() {
   const chips = activeChips(filters, (slug) => categories.list.find((c) => c.slug === slug)?.nom);
   const filtered = chips.length > 0;
   const nbFiltres = countFilters(filters);
-  const toutEffacer = () => apply(EMPTY_FILTERS);
+  // « Tout effacer » retire les filtres et le mot-clé mais garde le tri choisi.
+  const toutEffacer = () => apply({ ...EMPTY_FILTERS, sort: filters.sort });
   const first = page === 1 && loading && !items.length;
 
   return (
@@ -104,28 +114,6 @@ export function CataloguePage() {
             maxLength={100}
           />
         </form>
-        <button
-          type="button"
-          className="filters-btn"
-          onClick={() => setSheetOpen(true)}
-          aria-haspopup="dialog"
-          aria-label={nbFiltres ? `Filtres, ${nbFiltres} actif${nbFiltres > 1 ? 's' : ''}` : 'Filtres'}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <path d="M4 6h16M7 12h10M10 18h4" />
-          </svg>
-          Filtres
-          {nbFiltres > 0 && <span className="filters-count">{nbFiltres}</span>}
-        </button>
       </div>
 
       <nav className="cat-row" aria-label="Catégories">
@@ -151,8 +139,47 @@ export function CataloguePage() {
       </nav>
 
       <main className="catalogue">
+        <div className="catalogue-toolbar">
+          <button
+            type="button"
+            className="filters-btn"
+            onClick={() => setSheetOpen(true)}
+            aria-haspopup="dialog"
+            aria-label={nbFiltres ? `Filtres, ${nbFiltres} actif${nbFiltres > 1 ? 's' : ''}` : 'Filtres'}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M4 6h16M7 12h10M10 18h4" />
+            </svg>
+            Filtres
+            {nbFiltres > 0 && <span className="filters-count">{nbFiltres}</span>}
+          </button>
+          <label className="sort-select">
+            <span>Trier :</span>
+            <select
+              value={filters.sort}
+              onChange={(e) => update({ sort: e.target.value as Tri })}
+              aria-label="Trier les annonces"
+            >
+              {TRIS.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         <div className="catalogue-head">
-          <h1>{filtered ? 'Résultats' : 'Annonces récentes'}</h1>
+          <h1>{filtered ? 'Résultats' : filters.sort === 'recent' ? 'Annonces récentes' : 'Toutes les annonces'}</h1>
           {!first && !error && (
             <p className="hint" aria-live="polite">
               {total} annonce{total > 1 ? 's' : ''}

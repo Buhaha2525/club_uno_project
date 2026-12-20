@@ -229,6 +229,11 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Seuil réglé sur un jeu d'essai de 40 titres et 60 recherches, plus `EXPLAIN ANALYZE` sur 50 000 annonces : voir [`docs/recherche-seuil.md`](docs/recherche-seuil.md).
 - Accueil : recherche lancée par « Entrée / Rechercher » du clavier mobile, mot-clé en chip « « iphone » × », écran « Aucune annonce ne correspond à votre recherche » + conseil + « Réinitialiser les filtres ».
 
+### US-13 — Tri du catalogue
+
+- `GET /annonces?sort=` : `recent` (par défaut, date de publication décroissante ; avec un mot-clé, les annonces où les mots sont trouvés tels quels d'abord), `prix_asc`, `prix_desc`. À prix égal, la plus récente d'abord, puis l'identifiant : l'ordre est complet, la pagination ne saute ni ne répète aucune annonce. Tri inconnu → 400.
+- Accueil : liste « Trier : Plus récent / Prix croissant / Prix décroissant » à côté du bouton Filtres (barre sous les catégories). Le tri est dans l'adresse (`&sort=prix_asc`, absent pour « Plus récent »), se combine avec filtres et recherche, et reste en place après « Tout effacer ».
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

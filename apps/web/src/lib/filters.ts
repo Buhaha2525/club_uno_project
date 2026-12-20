@@ -6,6 +6,14 @@ import { VILLES } from './villes';
 
 export type EtatFiltre = '' | 'neuf' | 'occasion';
 
+/** Tris du catalogue (US-13) ; « recent » est le tri par défaut, absent de l'adresse. */
+export type Tri = 'recent' | 'prix_asc' | 'prix_desc';
+export const TRIS: { value: Tri; label: string }[] = [
+  { value: 'recent', label: 'Plus récent' },
+  { value: 'prix_asc', label: 'Prix croissant' },
+  { value: 'prix_desc', label: 'Prix décroissant' },
+];
+
 export interface Filters {
   categorie: string;
   etat: EtatFiltre;
@@ -13,9 +21,18 @@ export interface Filters {
   prixMax: string;
   ville: string;
   q: string;
+  sort: Tri;
 }
 
-export const EMPTY_FILTERS: Filters = { categorie: '', etat: '', prixMin: '', prixMax: '', ville: '', q: '' };
+export const EMPTY_FILTERS: Filters = {
+  categorie: '',
+  etat: '',
+  prixMin: '',
+  prixMax: '',
+  ville: '',
+  q: '',
+  sort: 'recent',
+};
 const KEYS = Object.keys(EMPTY_FILTERS) as (keyof Filters)[];
 
 export const ETATS_FILTRE: { value: EtatFiltre; label: string }[] = [
@@ -42,13 +59,14 @@ export function parseFilters(params: URLSearchParams): Filters {
     prixMax: prixValide(params.get('prixMax')),
     ville: (VILLES as readonly string[]).includes(ville) ? ville : '',
     q: (params.get('q') ?? '').trim().slice(0, 100),
+    sort: TRIS.some((t) => t.value === params.get('sort')) ? (params.get('sort') as Tri) : 'recent',
   };
 }
 
 /** Filtres → paramètres, dans un ordre stable et sans les filtres vides. */
 export function filtersToParams(f: Filters): URLSearchParams {
   const p = new URLSearchParams();
-  for (const k of KEYS) if (f[k]) p.set(k, f[k]);
+  for (const k of KEYS) if (f[k] && !(k === 'sort' && f[k] === 'recent')) p.set(k, f[k]);
   return p;
 }
 

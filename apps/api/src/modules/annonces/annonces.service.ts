@@ -16,7 +16,7 @@ import { conditionsRecherche, SEUIL_SIMILARITE } from './recherche';
 import { Annonce } from './annonce.entity';
 import { CreateAnnonceDto, phone9 } from './dto/create-annonce.dto';
 import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto, PageAnnoncesDto } from './dto/annonce-response.dto';
-import { QueryAnnoncesDto } from './dto/query-annonces.dto';
+import { QueryAnnoncesDto, Tri } from './dto/query-annonces.dto';
 import { PhotoInputDto } from './dto/photo-input.dto';
 import { UpdateAnnonceDto } from './dto/update-annonce.dto';
 import { Photo } from './photo.entity';
@@ -154,8 +154,7 @@ export class AnnoncesService {
         JOIN categories c ON c.id = a.categorie_id
        WHERE ${where.join(' AND ')}`;
 
-    // Avec un mot-clé : d'abord les annonces où les mots sont trouvés exactement, puis les plus récentes.
-    const ordre = `${recherche ? `${recherche.exact} DESC, ` : ''}a.publiee_le DESC NULLS LAST, a.created_at DESC, a.id DESC`;
+    const ordre = ordreCatalogue(query.sort, recherche?.exact);
 
     return this.db.transaction(async (m) => {
       // Seuil de similarité de l'opérateur <<%, pour cette transaction seulement.
@@ -316,4 +315,17 @@ function toDetail(a: Annonce, photos: Photo[]): AnnonceDetailDto {
       principale: p.principale,
     })),
   };
+}
+
+/**
+ * Ordre du catalogue (US-13). Toujours un ordre complet (date puis identifiant en dernier recours) :
+ * la pagination ne saute ni ne répète aucune annonce, même à prix égal.
+ * - recent : avec un mot-clé, d'abord les annonces où les mots sont trouvés tels quels (US-12) ;
+ * - prix_asc / prix_desc : le prix d'abord, puis la plus récente à prix égal.
+ */
+export function ordreCatalogue(sort: Tri = 'recent', pertinence?: string): string {
+  const recent = 'a.publiee_le DESC NULLS LAST, a.created_at DESC, a.id DESC';
+  if (sort === 'prix_asc') return `a.prix ASC, ${recent}`;
+  if (sort === 'prix_desc') return `a.prix DESC, ${recent}`;
+  return pertinence ? `${pertinence} DESC, ${recent}` : recent;
 }
