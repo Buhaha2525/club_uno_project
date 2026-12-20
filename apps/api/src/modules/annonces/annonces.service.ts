@@ -25,6 +25,7 @@ import {
 } from './dto/annonce-response.dto';
 import { QueryAnnoncesDto, Tri } from './dto/query-annonces.dto';
 import { PhotoInputDto } from './dto/photo-input.dto';
+import { Canal, ContactLinkDto } from './dto/contact.dto';
 import { UpdateAnnonceDto } from './dto/update-annonce.dto';
 import { Photo } from './photo.entity';
 import { slugify } from './slug';
@@ -43,6 +44,12 @@ export const ANNONCE_MESSAGES = {
   deuxPrincipales: 'Une seule photo principale par annonce',
   categorie: 'Choisissez une catégorie dans la liste',
 };
+
+export const CONTACT_MESSAGES = { vendue: 'Ce produit n’est plus disponible.' };
+
+/** Message WhatsApp pré-rempli (US-15). */
+export const messageWhatsapp = (titre: string, lien: string) =>
+  `Bonjour, je suis intéressé(e) par votre annonce « ${titre} » vue sur SecondTech Sn : ${lien}`;
 
 export const annonceNotFound = () =>
   new NotFoundException({ code: 'ANNONCE_NOT_FOUND', message: ANNONCE_MESSAGES.notFound });
@@ -210,6 +217,35 @@ export class AnnoncesService {
       [id],
     );
     return toPublicDetail(row, photos, !publique);
+  }
+
+  /**
+   * POST /annonces/:id/contact (US-15) : lien WhatsApp (message pré-rempli, numéro WhatsApp du vendeur
+   * s'il en a donné un) ou d'appel, pour une annonce en ligne seulement.
+   */
+  async contactLink(id: string, canal: Canal, siteUrl: string): Promise<ContactLinkDto> {
+    const [a]: {
+      titre: string;
+      slug: string;
+      statut: AnnonceStatut;
+      telephone: string;
+      whatsapp: string | null;
+      vendeur_statut: UserStatut;
+    }[] = await this.db.query(
+      `SELECT a.titre, a.slug, a.statut, a.telephone, a.whatsapp, u.statut AS vendeur_statut
+         FROM annonces a JOIN users u ON u.id = a.vendeur_id WHERE a.id = $1`,
+      [id],
+    );
+    // Annonce non publique (en attente, rejetée, archivée, vendeur suspendu) : comme si elle n'existait pas.
+    if (!a || a.vendeur_statut !== UserStatut.ACTIF || ![AnnonceStatut.ACTIVE, AnnonceStatut.VENDUE].includes(a.statut))
+      throw annonceNotFound();
+    if (a.statut === AnnonceStatut.VENDUE)
+      throw new ConflictException({ code: 'ANNONCE_INDISPONIBLE', message: CONTACT_MESSAGES.vendue });
+    if (canal === 'appel') return { url: `tel:+221${a.telephone}` };
+    const lien = `${siteUrl}/annonce/${a.slug}-${id}`;
+    return {
+      url: `https://wa.me/221${a.whatsapp ?? a.telephone}?text=${encodeURIComponent(messageWhatsapp(a.titre, lien))}`,
+    };
   }
 
   /** GET /vendeur/annonces/:id : détail complet, pour le propriétaire uniquement. */

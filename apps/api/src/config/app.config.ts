@@ -21,6 +21,8 @@ export interface AppConfig {
   };
   /** Requêtes par minute et par adresse IP sur /auth/* */
   authRateLimitPerMinute: number;
+  /** Adresse publique du site (liens dans les messages WhatsApp, US-15) */
+  webPublicUrl: string;
 }
 
 const PROVIDERS: SmsProviderName[] = ['console', 'twilio', 'infobip', 'orange'];
@@ -53,6 +55,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .forEach((k) => errors.push(`${k} est obligatoire avec PHOTO_STORAGE=cloudinary`));
   if (production && storage === 'local')
     errors.push('PHOTO_STORAGE=local est interdit en production (disque du serveur non persistant)');
+  if (production && !env.WEB_PUBLIC_URL)
+    errors.push('WEB_PUBLIC_URL est obligatoire en production (lien de l’annonce dans le message WhatsApp)');
 
   if (errors.length) throw new Error(`Configuration invalide :\n- ${errors.join('\n- ')}`);
 
@@ -83,6 +87,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       },
     },
     authRateLimitPerMinute: Number(env.AUTH_RATE_LIMIT_PER_MINUTE ?? 20),
+    webPublicUrl: (env.WEB_PUBLIC_URL ?? (env.CORS_ORIGIN ?? 'http://localhost:5173').split(',')[0]).replace(/\/$/, ''),
   };
 }
 

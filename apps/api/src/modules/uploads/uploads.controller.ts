@@ -10,11 +10,13 @@ import {
   Post,
   UploadedFile as Uploaded,
   UseFilters,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { LimiteGuard } from '../../common/throttle/throttle.guard';
 import { AuthUser } from '../../common/auth/auth-user';
 import { Auth, CurrentUser } from '../../common/auth/decorators';
 import {
@@ -50,6 +52,8 @@ export class PhotoTooLargeFilter implements ExceptionFilter {
 }
 
 @ApiTags('Photos')
+// LimiteGuard applique les @Throttle de ce contrôleur (sans lui, la limite était ignorée).
+@UseGuards(LimiteGuard)
 @Controller('uploads')
 @UseFilters(PhotoTooLargeFilter)
 export class UploadsController {

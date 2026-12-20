@@ -1556,3 +1556,36 @@ a.btn {
     align-self: start;
   }
 }
+/* Contact (US-15) */
+.contact-bar {
+  flex-wrap: wrap;
+}
+.contact-bar .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn-whatsapp {
+  flex: 1.4 !important;
+  font-weight: 700;
+}
+.btn-whatsapp:disabled,
+.btn-appel:disabled {
+  opacity: 0.7;
+}
+.contact-erreur {
+  flex: 1 0 100%;
+  margin: 0 0 2px;
+  text-align: center;
+  color: var(--error);
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 360px) {
+  .contact-bar .btn {
+    font-size: 14px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}

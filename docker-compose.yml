@@ -33,6 +33,7 @@ services:
       PORT: 3000
       DATABASE_URL: postgres://secondtech:secondtech@db:5432/secondtech
       CORS_ORIGIN: http://localhost:${WEB_PORT:-5173}
+      WEB_PUBLIC_URL: http://localhost:${WEB_PORT:-5173}
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
       SMS_PROVIDER: console

@@ -2,6 +2,8 @@ import { NotFoundException } from '@nestjs/common';
 import { AnnonceStatut, EtatProduit, Role, UserStatut } from '../../common/enums';
 import { large, toPublicDetail } from './annonce.mapper';
 import { AnnoncesController } from './annonces.controller';
+
+const CONFIG = { webPublicUrl: 'https://secondtech.sn' } as never;
 import { AnnoncesService } from './annonces.service';
 
 const row = (o: object = {}) => ({
@@ -90,10 +92,10 @@ describe('fiche publique (US-14)', () => {
   it('contrôleur : cache public, ou privé pour un aperçu', async () => {
     const headers: Record<string, string> = {};
     const res = { setHeader: (k: string, v: string) => (headers[k] = v) };
-    const c = new AnnoncesController(setup(row()).service);
+    const c = new AnnoncesController(setup(row()).service, CONFIG);
     await c.findPublic('a1', undefined, res as never);
     expect(headers).toEqual({ 'Cache-Control': 'public, max-age=60', Vary: 'Authorization' });
-    const c2 = new AnnoncesController(setup(row({ statut: AnnonceStatut.REJETEE })).service);
+    const c2 = new AnnoncesController(setup(row({ statut: AnnonceStatut.REJETEE })).service, CONFIG);
     await c2.findPublic('a1', { id: 'v1', role: Role.VENDEUR }, res as never);
     expect(headers['Cache-Control']).toBe('private, no-store');
   });

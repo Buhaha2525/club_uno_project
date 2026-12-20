@@ -1,6 +1,8 @@
 import {
   Body,
   Controller,
+  HttpCode,
+  Inject,
   Get,
   Header,
   NotFoundException,
@@ -10,7 +12,12 @@ import {
   Post,
   Query,
   Res,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { APP_CONFIG, AppConfig } from '../../config/app.config';
+import { LimiteGuard } from '../../common/throttle/throttle.guard';
+import { ContactDto, ContactLinkDto } from './dto/contact.dto';
 import { Response } from 'express';
 import {
   ApiBadRequestResponse,
@@ -20,6 +27,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { AuthUser } from '../../common/auth/auth-user';
@@ -45,7 +53,10 @@ const annonceId = new ParseUUIDPipe({
 @ApiUnauthorizedResponse({ description: 'Session absente ou expirée' })
 @Controller()
 export class AnnoncesController {
-  constructor(private readonly annonces: AnnoncesService) {}
+  constructor(
+    private readonly annonces: AnnoncesService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
 
   /**
    * Catalogue public, sans compte (US-10) : annonces en ligne, plus récentes d'abord, 20 par page (48 max).
@@ -79,6 +90,27 @@ export class AnnoncesController {
     res.setHeader('Cache-Control', annonce.apercu ? 'private, no-store' : 'public, max-age=60');
     res.setHeader('Vary', 'Authorization');
     return annonce;
+  }
+
+  /**
+   * Contact du vendeur (US-15), sans compte : renvoie seulement le lien à ouvrir (WhatsApp avec message
+   * pré-rempli, ou appel). Le numéro n'apparaît jamais dans la fiche. 20 demandes par minute et par IP.
+   */
+  @Post('annonces/:id/contact')
+  @HttpCode(200)
+  @UseGuards(LimiteGuard)
+  @Throttle({ default: { limit: () => Number(process.env.CONTACT_RATE_LIMIT_PER_MINUTE ?? 20), ttl: 60_000 } })
+  @ApiOkResponse({ type: ContactLinkDto })
+  @ApiNotFoundResponse({ description: 'Annonce introuvable ou non publiée' })
+  @ApiConflictResponse({ description: 'Annonce vendue : contact impossible' })
+  @ApiTooManyRequestsResponse({ description: 'Plus de 20 demandes en une minute depuis la même adresse IP' })
+  contact(
+    @Param('id', annonceId) id: string,
+    @Body() dto: ContactDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ContactLinkDto> {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.annonces.contactLink(id, dto.canal, this.config.webPublicUrl);
   }
 
   /**
