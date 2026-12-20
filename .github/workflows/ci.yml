@@ -91,8 +91,17 @@ jobs:
       - run: npm ci
       - name: Base de test
         run: PGPASSWORD=secondtech psql -h localhost -U secondtech -d secondtech -c "CREATE DATABASE secondtech_test"
-      - name: Migrations réversibles (up → down → down → up)
+      - name: Migrations réversibles (up → down de toutes → up)
         run: npm run migration:check -w apps/api
+      - name: Seed idempotent (lancé deux fois → toujours 9 catégories et 1 admin)
+        env:
+          ADMIN_PHONE: '77 000 00 00'
+          ADMIN_PASSWORD: ci-admin-password-${{ github.run_id }}
+        run: |
+          npm run db:seed
+          npm run db:seed
+          test "$(PGPASSWORD=secondtech psql -h localhost -U secondtech -d secondtech -tAc 'SELECT count(*) FROM categories')" = 9
+          test "$(PGPASSWORD=secondtech psql -h localhost -U secondtech -d secondtech -tAc "SELECT count(*) FROM users WHERE role = 'ADMIN'")" = 1
       - name: Tests e2e
         run: npm run test:e2e
 
