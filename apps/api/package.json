@@ -12,9 +12,16 @@
     "typeorm": "typeorm-ts-node-commonjs -d src/database/data-source.ts",
     "migration:run": "npm run typeorm -- migration:run",
     "migration:revert": "npm run typeorm -- migration:revert",
+    "migration:generate": "npm run typeorm -- migration:generate src/database/migrations/$npm_config_name --pretty",
+    "schema:check": "npm run typeorm -- migration:generate src/database/migrations/SchemaDrift --check",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:coverage": "jest --coverage",
-    "migration:check": "npm run migration:run && npm run migration:revert && npm run migration:revert && npm run migration:run"
+    "migration:check": "ts-node src/database/check-migrations.ts",
+    "seed:admin": "ts-node src/database/seeds/create-admin.ts",
+    "seed": "ts-node src/database/seeds/run-seed.ts",
+    "seed:prod": "node dist/database/seeds/run-seed.js",
+    "migration:prod": "node dist/database/migrate.js",
+    "sms:test": "ts-node src/tools/sms-test.ts"
   },
   "jest": {
     "moduleFileExtensions": [
@@ -34,7 +41,10 @@
       "!**/*.module.ts",
       "!database/**",
       "!config/database.ts",
-      "!**/*.spec.ts"
+      "!**/*.spec.ts",
+      "!database/**",
+      "!tools/**",
+      "!**/*.entity.ts"
     ],
     "coverageThreshold": {
       "global": {
@@ -50,6 +60,7 @@
     "@nestjs/core": "^11.2.13",
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.2.13",
+    "@nestjs/swagger": "^11.4.8",
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.3",
     "bcrypt": "^6.0.0",

@@ -1,10 +1,10 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, ServiceUnavailableException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { Role, UserStatut } from '../../common/enums';
 import { User } from '../users/user.entity';
 import { UsersService } from '../users/users.service';
-import { ALREADY_VERIFIED_MESSAGE, AuthService, RESEND_MESSAGE } from './auth.service';
+import { ALREADY_VERIFIED_MESSAGE, AuthService, BAD_CREDENTIALS_MESSAGE, RESEND_MESSAGE } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { OtpService } from './otp.service';
 
@@ -27,13 +27,25 @@ const pending = {
 } as User;
 
 describe('AuthService', () => {
-  let users: { findByPhone: jest.Mock; save: jest.Mock; updateStatut: jest.Mock };
+  let users: {
+    findByPhone: jest.Mock;
+    findByPhoneWithPassword: jest.Mock;
+    findById: jest.Mock;
+    save: jest.Mock;
+    updateStatut: jest.Mock;
+  };
   let otp: { send: jest.Mock; verify: jest.Mock };
   let jwt: JwtService;
   let service: AuthService;
 
   beforeEach(() => {
-    users = { findByPhone: jest.fn().mockResolvedValue(null), save: jest.fn(async (u) => u), updateStatut: jest.fn() };
+    users = {
+      findByPhone: jest.fn().mockResolvedValue(null),
+      findByPhoneWithPassword: jest.fn().mockResolvedValue(null),
+      findById: jest.fn().mockResolvedValue(null),
+      save: jest.fn(async (u) => u),
+      updateStatut: jest.fn(),
+    };
     otp = { send: jest.fn().mockResolvedValue(undefined), verify: jest.fn().mockResolvedValue(undefined) };
     jwt = new JwtService({ secret: 'test', signOptions: { expiresIn: '24h' } });
     service = new AuthService(users as unknown as UsersService, otp as unknown as OtpService, jwt);
@@ -127,5 +139,96 @@ describe('AuthService', () => {
         expect(res.message).toBe(RESEND_MESSAGE);
       },
     );
+  });
+
+  describe('login (US-03)', () => {
+    let hash: string;
+    beforeAll(async () => (hash = await bcrypt.hash('motdepasse', 4)));
+    const withPwd = (over: Partial<User> = {}) =>
+      ({ ...pending, statut: UserStatut.ACTIF, passwordHash: hash, ...over }) as User;
+    const login = (password = 'motdepasse') => service.login({ telephone: '+221 77 123 45 67', password });
+    const errorOf = (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (e: HttpException) => ({ status: e.getStatus(), body: e.getResponse() }),
+      );
+
+    it('ouvre une session de 24 h pour un compte actif', async () => {
+      users.findByPhoneWithPassword.mockResolvedValue(withPwd());
+      const res = await login();
+      expect(users.findByPhoneWithPassword).toHaveBeenCalledWith('771234567');
+      const p = jwt.verify(res.accessToken);
+      expect(p.exp - p.iat).toBe(86_400);
+      expect(res.user).toEqual({ id: 'u1', prenom: 'Moussa', nom: 'Diop', ville: 'Dakar', role: Role.VENDEUR });
+    });
+
+    it('renvoie le même 401 pour un mauvais mot de passe et un numéro inconnu', async () => {
+      users.findByPhoneWithPassword.mockResolvedValue(withPwd());
+      const wrong = await errorOf(login('mauvais'));
+      users.findByPhoneWithPassword.mockResolvedValue(null);
+      const unknown = await errorOf(login());
+      expect(wrong).toEqual({ status: 401, body: { code: 'BAD_CREDENTIALS', message: BAD_CREDENTIALS_MESSAGE } });
+      expect(unknown).toEqual(wrong);
+    });
+
+    it('ne révèle pas qu’un compte est suspendu si le mot de passe est faux', async () => {
+      users.findByPhoneWithPassword.mockResolvedValue(withPwd({ statut: UserStatut.SUSPENDU }));
+      expect((await errorOf(login('mauvais')))?.status).toBe(401);
+    });
+
+    it('refuse un compte suspendu (403)', async () => {
+      users.findByPhoneWithPassword.mockResolvedValue(withPwd({ statut: UserStatut.SUSPENDU }));
+      expect(await errorOf(login())).toEqual({
+        status: 403,
+        body: { code: 'ACCOUNT_SUSPENDED', message: 'Compte suspendu. Contactez le support.' },
+      });
+    });
+
+    it('renvoie un code et OTP_REQUIRED pour un compte jamais vérifié', async () => {
+      users.findByPhoneWithPassword.mockResolvedValue(withPwd({ statut: UserStatut.EN_ATTENTE_OTP }));
+      const err = await errorOf(login());
+      expect(otp.send).toHaveBeenCalledWith('771234567', true);
+      expect(err).toMatchObject({
+        status: 403,
+        body: { code: 'OTP_REQUIRED', telephone: '771234567', telephoneMasque: '+221 77 ••• •• 67' },
+      });
+    });
+
+    it('garde OTP_REQUIRED si un code vient déjà d’être envoyé (429 ignoré)', async () => {
+      users.findByPhoneWithPassword.mockResolvedValue(withPwd({ statut: UserStatut.EN_ATTENTE_OTP }));
+      otp.send.mockRejectedValue(new HttpException('Patientez', 429));
+      expect((await errorOf(login()))?.body).toMatchObject({ code: 'OTP_REQUIRED' });
+    });
+
+    it('signale une panne d’envoi du SMS (503)', async () => {
+      users.findByPhoneWithPassword.mockResolvedValue(withPwd({ statut: UserStatut.EN_ATTENTE_OTP }));
+      otp.send.mockRejectedValue(new ServiceUnavailableException('SMS'));
+      expect((await errorOf(login()))?.status).toBe(503);
+    });
+  });
+
+  describe('me (US-03)', () => {
+    it('renvoie le profil avec le numéro masqué', async () => {
+      users.findById.mockResolvedValue({
+        ...pending,
+        telephone: '771234567',
+        email: null,
+        createdAt: new Date('2026-12-01'),
+      });
+      expect(await service.me('u1')).toEqual({
+        id: 'u1',
+        prenom: 'Moussa',
+        nom: 'Diop',
+        ville: 'Dakar',
+        email: null,
+        role: Role.VENDEUR,
+        telephoneMasque: '+221 77 ••• •• 67',
+        membreDepuis: new Date('2026-12-01'),
+      });
+    });
+
+    it('404 si le compte a disparu', async () => {
+      await expect(service.me('x')).rejects.toThrow();
+    });
   });
 });

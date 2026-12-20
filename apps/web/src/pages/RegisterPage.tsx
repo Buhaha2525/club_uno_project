@@ -1,6 +1,7 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
+import { loadDraft } from '../lib/draft';
 import { formatPhone, normalizePhone, PHONE_ERROR } from '../lib/phone';
 import { VILLES } from '../lib/villes';
 
@@ -48,6 +49,26 @@ export function RegisterPage() {
   const [phoneTaken, setPhoneTaken] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [titreAnnonce, setTitreAnnonce] = useState(state.titreAnnonce ?? '');
+
+  // Annonce saisie avant l'inscription : téléphone et ville repris du brouillon, sans ressaisie (US-06).
+  useEffect(() => {
+    if (!state.depuisDepot) return;
+    let alive = true;
+    loadDraft().then((d) => {
+      if (!alive || !d) return;
+      const tel = normalizePhone(d.form.telephone);
+      setForm((f) => ({
+        ...f,
+        telephone: f.telephone || (tel ? formatPhone(tel) : ''),
+        ville: f.ville || ((VILLES as readonly string[]).includes(d.form.ville) ? d.form.ville : ''),
+      }));
+      setTitreAnnonce((t) => t || d.form.titre.trim());
+    });
+    return () => {
+      alive = false;
+    };
+  }, [state.depuisDepot]);
 
   const set = (k: Field, v: string) => {
     const next = { ...form, [k]: v };
@@ -129,7 +150,7 @@ export function RegisterPage() {
       <main className="page">
         {state.depuisDepot && (
           <div className="note">
-            Votre annonce {state.titreAnnonce ? `« ${state.titreAnnonce.slice(0, 40)} » ` : ''}est enregistrée ✓
+            Votre annonce {titreAnnonce ? `« ${titreAnnonce.slice(0, 40)} » ` : ''}est enregistrée ✓
           </div>
         )}
         <h1>Créez votre compte vendeur</h1>

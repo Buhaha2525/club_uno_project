@@ -2,26 +2,73 @@
 
 Application qui met en relation acheteurs et vendeurs de matériel informatique et électronique neuf ou d'occasion au Sénégal.
 
-| Partie | Techno | Dossier |
-|---|---|---|
-| API | NestJS 11 + TypeORM + PostgreSQL 16 | `apps/api` |
-| Site | React 19 + Vite + React Router (mobile d'abord) | `apps/web` |
+| Partie | Techno                                          | Dossier    |
+| ------ | ----------------------------------------------- | ---------- |
+| API    | NestJS 11 + TypeORM + PostgreSQL 16             | `apps/api` |
+| Site   | React 19 + Vite + React Router (mobile d'abord) | `apps/web` |
 
 ## Démarrer en local
 
-Prérequis : Node.js 22.12+ (voir `.nvmrc`) et Docker.
+Prérequis : [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows / Mac) ou Docker Engine (Linux), et Node.js 22.12+ (voir `.nvmrc`) pour le mode développement.
+
+### Option A — tout-en-un avec Docker (le plus simple)
 
 ```bash
 cp .env.example .env
-docker compose up -d db          # PostgreSQL (bases secondtech + secondtech_test)
+docker compose up --build        # base + API + site ; Ctrl+C pour arrêter
+```
+
+| Adresse                          | Contenu                                    |
+| -------------------------------- | ------------------------------------------ |
+| http://localhost:5173            | Site (catalogue, `/deposer`, `/connexion`) |
+| http://localhost:3000/docs       | Documentation Swagger de l'API             |
+| http://localhost:3000/categories | Les 9 catégories                           |
+| http://localhost:3000/health     | État de l'API et de la base                |
+
+Au démarrage, le conteneur de l'API applique les migrations puis le seed (9 catégories + admin `770000000` / `admin-local-secondtech`, modifiables dans `.env`). Les codes SMS s'affichent dans les journaux : `docker compose logs -f api`.
+Ce mode sert à **essayer** la plateforme : après une modification du code, relancer `docker compose up --build`.
+
+### Option B — développement (rechargement automatique)
+
+```bash
+cp .env.example .env
+docker compose up -d db          # PostgreSQL 16 seul (bases secondtech + secondtech_test)
 npm install
-export $(grep -v '^#' .env | xargs)   # charge les variables (ou utilisez direnv)
+set -a; source .env; set +a      # charge les variables dans le terminal (ou utilisez direnv)
 npm run db:migrate               # crée les tables
-npm run dev:api                  # http://localhost:3000
-npm run dev:web                  # http://localhost:5173  → /inscription
+npm run db:seed                  # 9 catégories + compte admin (ADMIN_PHONE / ADMIN_PASSWORD)
+npm run dev:api                  # http://localhost:3000 (Swagger : /docs)
+npm run dev:web                  # http://localhost:5173
 ```
 
 En développement, `SMS_PROVIDER=console` : le SMS et son code s'affichent dans le terminal de l'API.
+Chaque variable est expliquée dans `.env.example`.
+
+`npm run db:seed` peut être relancé sans risque : les catégories sont mises à jour (jamais dupliquées) et le compte admin n'est créé que s'il n'existe pas.
+En production (sans ts-node), après `npm run build` : `npm run migration:prod -w apps/api` puis `npm run seed:prod -w apps/api`.
+
+### Problèmes fréquents
+
+| Symptôme                                                            | Solution                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Cannot connect to the Docker daemon` / `docker: command not found` | Docker Desktop n'est pas lancé : l'ouvrir et attendre « Engine running ». Sous Linux : `sudo systemctl start docker`.                                                                                                          |
+| `port is already allocated` / `address already in use` sur 5432     | Un PostgreSQL tourne déjà sur le PC. L'arrêter (Mac : `brew services stop postgresql`, Windows : service « postgresql » dans services.msc) ou changer de port : `DB_PORT=5433` dans `.env` **et** `:5433` dans `DATABASE_URL`. |
+| Même erreur sur 3000 ou 5173                                        | `npm run dev:api` / `dev:web` tourne déjà, ou un autre projet. Arrêter l'autre programme ou changer `API_PORT` / `WEB_PORT` dans `.env`.                                                                                       |
+| `ECONNREFUSED 127.0.0.1:5432` au lancement de l'API ou des tests    | La base n'est pas démarrée : `docker compose up -d db`, puis vérifier `docker compose ps` (état `healthy`).                                                                                                                    |
+| `password authentication failed for user "secondtech"`              | Le volume a été créé avec d'autres identifiants. Repartir de zéro : `docker compose down -v` (**efface les données locales**) puis `docker compose up -d db`.                                                                  |
+| `database "secondtech_test" does not exist` (tests e2e)             | Le volume date d'avant le script d'initialisation : `docker compose exec db createdb -U secondtech secondtech_test`.                                                                                                           |
+| Le site affiche « Connexion impossible »                            | L'API n'est pas lancée, ou `VITE_API_URL` ne pointe pas vers elle. Après modification de `VITE_API_URL`, relancer `npm run dev:web` (ou `docker compose up --build`).                                                          |
+| Erreur CORS dans la console du navigateur                           | Ajouter l'adresse du site à `CORS_ORIGIN` (séparées par des virgules) puis relancer l'API.                                                                                                                                     |
+| `relation "categories" does not exist`                              | Les migrations n'ont pas été appliquées : `npm run db:migrate`.                                                                                                                                                                |
+| `Configuration invalide` au démarrage de l'API                      | Le message liste les variables manquantes (ex. `JWT_SECRET` en production, identifiants SMS) : compléter `.env`.                                                                                                               |
+| Build Docker très lent ou « no space left on device »               | Libérer de la place : `docker system prune` (supprime les images et conteneurs inutilisés).                                                                                                                                    |
+| Mac M1/M2 : avertissement `platform (linux/amd64) does not match`   | Sans conséquence : les images utilisées existent en arm64. Sinon, mettre à jour Docker Desktop.                                                                                                                                |
+
+Promouvoir un compte existant administrateur, ou réinitialiser le mot de passe de l'admin :
+
+```bash
+ADMIN_PHONE="77 000 00 00" ADMIN_PASSWORD="un-mot-de-passe-long" ADMIN_PRENOM="Awa" npm run seed:admin -w apps/api
+```
 
 ## Tests et qualité
 
@@ -37,14 +84,14 @@ npm run format          # corrige le formatage
 
 `.github/workflows/ci.yml` s'exécute à chaque Pull Request et à chaque push sur `main` / `develop` :
 
-| Job | Contrôles |
-|---|---|
-| Lint, format, types | Prettier, ESLint sans avertissement, TypeScript API + site |
-| Tests unitaires | Jest et Vitest sur Node 22 **et** 24, seuils de couverture, rapports téléchargeables |
-| Bout en bout | PostgreSQL 16 réel, migrations up → down → up, tests e2e de l'API |
-| Build | build de production + vérification que l'API refuse de démarrer avec une configuration de production incomplète |
-| Sécurité | `npm audit` des dépendances de production, recherche de secrets (gitleaks) |
-| **CI OK** | réussit seulement si tous les jobs ont réussi |
+| Job                 | Contrôles                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Lint, format, types | Prettier, ESLint sans avertissement, TypeScript API + site                                                      |
+| Tests unitaires     | Jest et Vitest sur Node 22 **et** 24, seuils de couverture, rapports téléchargeables                            |
+| Bout en bout        | PostgreSQL 16 réel, migrations up → down → up, tests e2e de l'API                                               |
+| Build               | build de production + vérification que l'API refuse de démarrer avec une configuration de production incomplète |
+| Sécurité            | `npm audit` des dépendances de production, recherche de secrets (gitleaks)                                      |
+| **CI OK**           | réussit seulement si tous les jobs ont réussi                                                                   |
 
 **À faire une fois sur GitHub** (Settings → Branches → Add rule pour `main`) : cocher « Require a pull request before merging » et « Require status checks to pass », puis sélectionner le contrôle **CI OK**.
 
@@ -53,6 +100,7 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 ## Fonctionnalités livrées
 
 ### US-01 — Création de compte vendeur
+
 - `POST /auth/register` : prénom, nom, téléphone, email (facultatif), mot de passe, ville.
 - Numéros sénégalais acceptés : 70, 75, 76, 77, 78 et 33, avec ou sans +221 / 00221 ; stockés sur 9 chiffres (`771234567`).
 - Un numéro = un compte : 409 si le numéro est déjà vérifié ; un compte jamais vérifié est mis à jour.
@@ -62,6 +110,7 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Page `/inscription` mobile avec validation immédiate sous chaque champ.
 
 ### US-02 — Vérification du numéro par SMS
+
 - Code à 6 chiffres (`crypto.randomInt`), stocké haché (bcrypt), valable 5 minutes, à usage unique.
 - `POST /auth/verify-otp` : 5 essais maximum (« Code incorrect — 4 essais restants »…), puis compte `ACTIF` + JWT 24 h.
 - `POST /auth/resend-otp` : nouveau code, l'ancien est invalidé ; 45 s minimum entre deux renvois.
@@ -70,6 +119,75 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - La réponse de renvoi est identique que le numéro soit inscrit ou non (pas de fuite d'information).
 - En production, l'API refuse de démarrer sans `JWT_SECRET` solide ni vrai fournisseur SMS.
 - Page `/verification` : 6 cases, passage automatique, collage et remplissage automatique Android, validation automatique, compte à rebours de 45 s.
+
+### US-03 — Connexion vendeur / administrateur
+
+- `POST /auth/login` : numéro + mot de passe → JWT 24 h (`JWT_EXPIRES_IN`) + prénom et rôle.
+  - Erreur unique « Numéro ou mot de passe incorrect » (401), que le numéro existe ou non (même durée de réponse).
+  - Compte suspendu : 403 « Compte suspendu. Contactez le support. ».
+  - Numéro jamais vérifié : un code est renvoyé automatiquement, 403 `OTP_REQUIRED` → le front ouvre `/verification`.
+  - 10 tentatives par minute et par IP (`LOGIN_RATE_LIMIT_PER_MINUTE`).
+- `GET /auth/me` : profil de l'utilisateur connecté.
+- Guards NestJS : `@Auth()` (JWT obligatoire, compte relu en base à chaque requête : suspension et changement de rôle immédiats) et `@Auth(Role.ADMIN)` (`JwtAuthGuard` + `RolesGuard`). Codes d'erreur : `AUTH_REQUIRED`, `SESSION_EXPIRED` (401), `ACCOUNT_SUSPENDED`, `FORBIDDEN` (403).
+- `GET /admin/stats` (admin uniquement) : comptes vendeurs par statut.
+- Front : page `/connexion`, session dans `localStorage`, `AuthProvider` + `RequireAuth` sur `/vendeur` et `/admin`, déconnexion automatique à l'expiration du jeton ou sur un 401 de l'API, retour à la page demandée après reconnexion.
+- Tester l'expiration : lancer l'API avec `JWT_EXPIRES_IN=1m`, se connecter, attendre 1 minute → retour sur `/connexion` avec « Votre session a expiré. Reconnectez-vous. ».
+
+### US-04 — Catégories V1
+
+- Table `categories` (`nom`, `slug` unique, `icone` Lucide, `ordre`, `actif`) ; les 9 catégories du CDC sont définies dans `modules/categories/categories.data.ts`.
+- `npm run db:seed` : crée ou remet à jour les catégories par `slug` (nom, icône, ordre), sans jamais réactiver une catégorie désactivée par un admin, puis crée l'admin initial.
+- `GET /categories` (public) : catégories actives triées par ordre — `[{ id, nom, slug, icone, ordre }]`, mis en cache 5 min (`Cache-Control`).
+- `npm run migration:check` annule désormais toutes les migrations (pas un nombre fixe) ; la CI vérifie aussi que le seed lancé deux fois laisse 9 catégories et 1 admin.
+
+### US-05 — Dépôt d'annonce sans compte (formulaire en 3 étapes)
+
+- Page `/deposer` : barre de progression **1. Produit · 2. Photos · 3. Prix & contact**, boutons « Retour » (rien n'est perdu) et « Continuer » (validation de l'étape, erreur sous le champ, focus sur le premier champ fautif).
+- Règles dans `apps/web/src/lib/annonce.ts` : titre 5–80, catégorie (`GET /categories`), état en « chips », description **80 caractères minimum** (500 conseillés — arbitrage n° 1 de la carte « Points à arbitrer », constante `DESCRIPTION_MIN`), prix ≥ 100 FCFA affiché « 185 000 », ville + quartier, téléphone (+221) et WhatsApp facultatif, 1 à 6 photos.
+- Photos (`components/PhotoManager.tsx`) : JPEG/PNG/WEBP, 5 Mo max, 6 max, grille 3 colonnes, photo principale. La compression et l'envoi Cloudinary viennent avec US-07.
+- Brouillon sauvegardé automatiquement dans IndexedDB (`lib/draft.ts`, photos comprises) : onglet fermé ou page rechargée → « Brouillon retrouvé ✓ ».
+- « Publier mon annonce » sans compte → `/inscription` avec le bandeau « Votre annonce … est enregistrée ✓ » ; le brouillon est marqué `aPublier` pour US-06.
+
+### T-02 — Docker Compose local
+
+- `docker-compose.yml` : `db` (PostgreSQL 16), `api` (image `apps/api/Dockerfile`, migrations + seed au démarrage via `RUN_MIGRATIONS` / `RUN_SEED`), `web` (build Vite servi par Nginx, `apps/web/nginx.conf`). Ports modifiables : `DB_PORT`, `API_PORT`, `WEB_PORT`.
+- Swagger sur `/docs` (activé hors production, `SWAGGER_ENABLED` pour forcer) ; `GET /health` vérifie l'API et la base (healthcheck Docker).
+- La CI construit les images, lance `docker compose up --build` et vérifie `/health`, `/docs`, les 9 catégories et le site.
+
+### T-04 — Fournisseurs externes
+
+- Comparatif SMS / photos / emails, coûts estimés et choix recommandé : [`docs/fournisseurs-externes.md`](docs/fournisseurs-externes.md).
+- Tester un vrai SMS avec le fournisseur configuré : `npm run sms:test -w apps/api -- 77 123 45 67` (affiche le temps de réponse et l'opérateur ; noter l'heure de réception).
+- Variables `ORANGE_*`, `INFOBIP_*`, `TWILIO_*`, `CLOUDINARY_*`, `MAIL_*`, `BREVO_API_KEY` documentées dans `.env.example` ; les valeurs réelles vivent dans le gestionnaire de mots de passe de l'équipe.
+
+### T-05 — Schéma de la base (entités TypeORM + migrations)
+
+- 6 tables : `users`, `otp_codes`, `categories`, `annonces`, `photos`, `admin_logs` — schéma : [`docs/schema-base.svg`](docs/schema-base.svg).
+- Champs ajoutés au CDC §9.2 : quartier, marque, année d'achat, couleur, référence, WhatsApp, motif de rejet, compteur de vues, dates de publication / de vente.
+- Règles portées par PostgreSQL : prix entier > 0 ; 1 à 6 photos (positions 0–5) et une seule principale (index unique partiel) ; motif obligatoire si l'annonce est rejetée ; supprimer un vendeur supprime ses annonces et leurs photos ; une catégorie utilisée ne peut pas être supprimée ; le journal admin survit à la suppression d'un admin.
+- Index : statut + date de publication, catégorie, prix, ville, vendeur, date de création, recherche plein texte `pg_trgm` + `unaccent` (expression `immutable_unaccent(lower(titre || ' ' || description))`, à reprendre telle quelle dans US-12).
+- Extensions : `pgcrypto`, `pg_trgm`, `unaccent`.
+- Nouvelle migration après un changement d'entité : `npm run migration:generate -w apps/api --name=AjoutXxx` (jamais modifier une migration déjà fusionnée).
+- `npm run schema:check -w apps/api` échoue si une entité a changé sans migration ; la CI le lance à chaque PR.
+
+### US-06 — Publication après inscription (aucune ressaisie)
+
+- « Publier » sans session : le brouillon complet (champs + photos en Blob) reste dans IndexedDB, puis `/inscription` affiche « Votre annonce « … » est enregistrée ✓ » avec téléphone et ville déjà remplis.
+- Après le code SMS (`/verification`) ou via « Déjà un compte ? Se connecter », la page `/publication` envoie les photos une par une (« Envoi des photos 2/4… »), crée l'annonce (`POST /annonces`, statut **En attente**), vide le brouillon et ouvre `/vendeur` : « Annonce envoyée ✓ Elle sera visible après validation. »
+- Coupure réseau : le brouillon reste, message clair + bouton « Réessayer ». Les photos déjà reçues ne sont pas renvoyées et la référence d'envoi (`clientRef`) empêche toute annonce en double.
+- API : `POST /uploads/photos` (JPEG/PNG/WEBP vérifiés par leur contenu, 5 Mo, 30 envois/min), `POST /annonces`, `GET /vendeur/annonces`.
+- Stockage des photos : voir US-07.
+
+### US-07 — Photos : compression dans le navigateur et Cloudinary
+
+- 1 à 6 photos, JPEG/PNG/WEBP. Refus avec un message par fichier : format (« "photo.heic" : format non accepté… »), poids, 7e photo, image illisible. « Continuer » est bloqué sans photo et pendant la préparation.
+- Chaque photo est compressée dès qu'on la choisit : 1600 px maximum, WEBP qualité 0,8 (JPEG si le navigateur ne sait pas produire de WEBP). Si le résultat dépasse 600 Ko, la qualité descend à 0,7 puis 0,6. Orientation de l'appareil photo respectée.
+- Limite de 5 Mo : elle s'applique à la photo envoyée, après compression. Un original jusqu'à 20 Mo (photo de téléphone) est donc accepté puis allégé ; exemple mesuré : 8,3 Mo → 464 Ko.
+- `POST /uploads/signature` (vendeur connecté) indique comment envoyer :
+  - `cloudinary` : envoi **direct** du navigateur vers Cloudinary, avec des champs signés par l'API (dossier `secondtech/annonces/<vendeur>`, formats jpg/png/webp, redimensionnement 1600 px). Le secret ne quitte jamais l'API.
+  - `local` : envoi vers `POST /uploads/photos` (développement).
+- À la création de l'annonce, l'API revérifie la réponse signée de Cloudinary (`public_id` + `version`), sans appel réseau : impossible d'utiliser une photo qui n'est pas passée par notre compte ou qui appartient à un autre vendeur.
+- Activer Cloudinary : `PHOTO_STORAGE=cloudinary` + `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` dans `.env` (aucun « upload preset » à créer).
 
 ## Conventions
 

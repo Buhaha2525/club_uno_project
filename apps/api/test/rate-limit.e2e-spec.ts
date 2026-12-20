@@ -34,4 +34,20 @@ describe('Limitation par adresse IP (e2e)', () => {
     expect(codes).toEqual([200, 200, 429]);
     await app.close();
   });
+
+  it('limite les tentatives de connexion à LOGIN_RATE_LIMIT_PER_MINUTE par IP', async () => {
+    process.env.AUTH_RATE_LIMIT_PER_MINUTE = '100';
+    process.env.LOGIN_RATE_LIMIT_PER_MINUTE = '10';
+    const { app } = await createTestApp();
+    const codes: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const res = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ telephone: '770000000', password: 'x' });
+      codes.push(res.status);
+    }
+    expect(codes.slice(0, 10).every((c) => c === 401)).toBe(true);
+    expect(codes[10]).toBe(429);
+    await app.close();
+  });
 });

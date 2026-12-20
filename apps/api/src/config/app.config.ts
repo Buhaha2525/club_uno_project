@@ -1,4 +1,5 @@
 export type SmsProviderName = 'console' | 'twilio' | 'infobip' | 'orange';
+export type PhotoStorageName = 'local' | 'cloudinary';
 
 export interface AppConfig {
   production: boolean;
@@ -9,6 +10,14 @@ export interface AppConfig {
     twilio: { accountSid?: string; authToken?: string; from?: string };
     infobip: { baseUrl?: string; apiKey?: string };
     orange: { clientId?: string; clientSecret?: string; senderAddress?: string };
+  };
+  photos: {
+    storage: PhotoStorageName;
+    /** Dossier des photos en stockage local (développement) */
+    dir: string;
+    /** Adresse publique de l'API, utilisée pour les URL des photos locales */
+    publicUrl: string;
+    cloudinary: { cloudName: string; apiKey: string; apiSecret: string; folder: string };
   };
   /** Requêtes par minute et par adresse IP sur /auth/* */
   authRateLimitPerMinute: number;
@@ -36,6 +45,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (provider === 'infobip') need(['INFOBIP_BASE_URL', 'INFOBIP_API_KEY']);
   if (provider === 'orange') need(['ORANGE_CLIENT_ID', 'ORANGE_CLIENT_SECRET', 'ORANGE_SENDER_ADDRESS']);
 
+  const storage = (env.PHOTO_STORAGE ?? 'local') as PhotoStorageName;
+  if (!['local', 'cloudinary'].includes(storage)) errors.push('PHOTO_STORAGE doit valoir local ou cloudinary');
+  if (storage === 'cloudinary')
+    ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']
+      .filter((k) => !env[k])
+      .forEach((k) => errors.push(`${k} est obligatoire avec PHOTO_STORAGE=cloudinary`));
+  if (production && storage === 'local')
+    errors.push('PHOTO_STORAGE=local est interdit en production (disque du serveur non persistant)');
+
   if (errors.length) throw new Error(`Configuration invalide :\n- ${errors.join('\n- ')}`);
 
   return {
@@ -50,6 +68,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         clientId: env.ORANGE_CLIENT_ID,
         clientSecret: env.ORANGE_CLIENT_SECRET,
         senderAddress: env.ORANGE_SENDER_ADDRESS,
+      },
+    },
+    photos: {
+      storage,
+      dir: env.UPLOAD_DIR ?? 'uploads',
+      publicUrl: (env.API_PUBLIC_URL ?? `http://localhost:${env.PORT ?? 3000}`).replace(/\/$/, ''),
+      cloudinary: {
+        cloudName: env.CLOUDINARY_CLOUD_NAME ?? '',
+        apiKey: env.CLOUDINARY_API_KEY ?? '',
+        apiSecret: env.CLOUDINARY_API_SECRET ?? '',
+        /** Dossier racine des photos d'annonces ; chaque vendeur a son sous-dossier */
+        folder: (env.CLOUDINARY_FOLDER ?? 'secondtech/annonces').replace(/^\/+|\/+$/g, ''),
       },
     },
     authRateLimitPerMinute: Number(env.AUTH_RATE_LIMIT_PER_MINUTE ?? 20),

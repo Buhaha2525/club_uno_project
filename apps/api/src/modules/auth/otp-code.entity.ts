@@ -1,7 +1,9 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /** Code de vérification envoyé par SMS. Seul son hash bcrypt est stocké. */
 @Entity('otp_codes')
+/** (telephone, created_at DESC), défini dans la migration */
+@Index('idx_otp_codes_telephone_created', { synchronize: false })
 export class OtpCode {
   @PrimaryGeneratedColumn('uuid') id!: string;
 

@@ -1,7 +1,9 @@
 import { ClipboardEvent, FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
-import { saveSession, Session } from '../lib/session';
+import { useAuth } from '../auth/AuthContext';
+import { loadDraft } from '../lib/draft';
+import { Session } from '../lib/session';
 
 export const RESEND_DELAY_S = 45;
 const LENGTH = 6;
@@ -10,16 +12,19 @@ interface LocationState {
   telephone?: string;
   telephoneMasque?: string;
   depuisDepot?: boolean;
+  /** Arrivée depuis /connexion : compte jamais vérifié (OTP_REQUIRED). */
+  message?: string;
 }
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export function VerifyOtpPage() {
   const navigate = useNavigate();
+  const { signIn } = useAuth();
   const state = (useLocation().state ?? {}) as LocationState;
   const [digits, setDigits] = useState<string[]>(Array(LENGTH).fill(''));
   const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
+  const [info, setInfo] = useState(state.message ?? '');
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(RESEND_DELAY_S);
   const refs = useRef<Array<HTMLInputElement | null>>([]);
@@ -46,8 +51,10 @@ export function VerifyOtpPage() {
         method: 'POST',
         json: { telephone: state.telephone, code: value },
       });
-      saveSession(session);
-      navigate('/vendeur', { replace: true, state: { bienvenue: true, depuisDepot: state.depuisDepot } });
+      signIn(session);
+      // Annonce saisie avant l'inscription : elle part tout de suite (US-06).
+      const pending = state.depuisDepot || (await loadDraft())?.aPublier;
+      navigate(pending ? '/publication' : '/vendeur', { replace: true, state: { bienvenue: true } });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Une erreur est survenue. Réessayez.');
       setDigits(Array(LENGTH).fill(''));

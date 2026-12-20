@@ -6,7 +6,15 @@ import { CLOCK } from '../src/common/clock';
 import { buildValidationPipe } from '../src/common/validation.pipe';
 import { ConfigModule } from '../src/config/config.module';
 import { databaseOptions } from '../src/config/database';
+import { AdminModule } from '../src/modules/admin/admin.module';
 import { AuthModule } from '../src/modules/auth/auth.module';
+import { CategoriesModule } from '../src/modules/categories/categories.module';
+import { HealthModule } from '../src/modules/health/health.module';
+import { AnnoncesModule } from '../src/modules/annonces/annonces.module';
+import { UploadsModule } from '../src/modules/uploads/uploads.module';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { NotificationsModule } from '../src/modules/notifications/notifications.module';
 import { SmsService } from '../src/modules/notifications/sms.service';
 
@@ -49,13 +57,26 @@ export async function resetSchema() {
   await ds.destroy();
 }
 
-export async function createTestApp() {
+export async function createTestApp(opts: { beforeInit?: (app: INestApplication) => void } = {}) {
   process.env.AUTH_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.RESEND_RATE_LIMIT_PER_MINUTE ??= '10000';
+  process.env.LOGIN_RATE_LIMIT_PER_MINUTE ??= '10000';
+  process.env.UPLOAD_RATE_LIMIT_PER_MINUTE ??= '10000';
+  process.env.UPLOAD_DIR ??= mkdtempSync(join(tmpdir(), 'secondtech-uploads-'));
   const sms = new FakeSms();
   const clock = new FakeClock();
   const moduleRef = await Test.createTestingModule({
-    imports: [ConfigModule, TypeOrmModule.forRoot(databaseOptions(TEST_DB_URL)), NotificationsModule, AuthModule],
+    imports: [
+      ConfigModule,
+      TypeOrmModule.forRoot(databaseOptions(TEST_DB_URL)),
+      NotificationsModule,
+      AuthModule,
+      AdminModule,
+      CategoriesModule,
+      HealthModule,
+      UploadsModule,
+      AnnoncesModule,
+    ],
   })
     .overrideProvider(SmsService)
     .useValue(sms)
@@ -64,6 +85,7 @@ export async function createTestApp() {
     .compile();
   const app: INestApplication = moduleRef.createNestApplication({ logger: false });
   app.useGlobalPipes(buildValidationPipe());
+  opts.beforeInit?.(app);
   await app.init();
   return { app, sms, clock, db: app.get(DataSource) };
 }
