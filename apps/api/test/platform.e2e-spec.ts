@@ -28,4 +28,18 @@ describe('Plateforme (e2e, T-02)', () => {
     expect(doc.paths['/auth/me'].get.security).toEqual([{ bearer: [] }]);
     expect(doc.paths['/categories'].get.security).toBeUndefined();
   });
+
+  it('GET /docs : routes des annonces (US-09) avec leurs réponses d’erreur', async () => {
+    const doc = (await request(app.getHttpServer()).get('/docs-json').expect(200)).body;
+    expect(Object.keys(doc.paths)).toEqual(
+      expect.arrayContaining(['/annonces', '/annonces/{id}', '/vendeur/annonces', '/vendeur/annonces/{id}']),
+    );
+    const patch = doc.paths['/annonces/{id}'].patch;
+    expect(patch.security).toEqual([{ bearer: [] }]);
+    expect(Object.keys(patch.responses)).toEqual(expect.arrayContaining(['200', '400', '401', '403', '404', '409']));
+    expect(patch.requestBody.content['application/json'].schema.$ref).toMatch(/UpdateAnnonceDto$/);
+    expect(doc.paths['/vendeur/annonces/{id}'].get.responses['200'].content['application/json'].schema.$ref).toMatch(
+      /AnnonceDetailDto$/,
+    );
+  });
 });

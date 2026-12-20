@@ -197,6 +197,17 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - API : ordre (`position`) et photo principale enregistrés à la création ; plus d'une principale → 400. L'index unique partiel `uq_photos_principale` reste la garantie en base.
 - Vignette 4:3 : `annonce.mapper.ts` → `thumb()` ajoute `c_fill,g_auto,ar_4:3,w_480` aux URL Cloudinary (recadrage sur le sujet, une photo en portrait devient une vignette 4:3). En stockage local, le site recadre en CSS (`aspect-ratio: 4/3`).
 
+### US-09 — API des annonces : création, détail, modification
+
+- `POST /annonces` (vendeur connecté) : validation `CreateAnnonceDto` (titre 5–80, catégorie active, état, prix ≥ 100 FCFA, description, ville, quartier, téléphone sénégalais, 1 à 6 photos), slug lisible tiré du titre (`hp-elitebook-840-g6-3f9a2c`), statut initial **En attente**.
+- `GET /vendeur/annonces/:id` : détail complet pour le formulaire de modification (téléphone, catégorie, photos dans l'ordre avec vignettes). 403 si l'annonce est à un autre vendeur, 404 si elle n'existe pas.
+- `PATCH /annonces/:id` (propriétaire uniquement) :
+  - seuls les champs envoyés changent ; les champs facultatifs s'effacent avec `""` ou `null` ;
+  - les photos envoyées remplacent les anciennes, dans une transaction (les photos déjà sur l'annonce sont gardées sans nouvel envoi) ;
+  - l'annonce repasse **En attente** et le motif de rejet est effacé ; un nouveau titre donne un nouveau slug, avec le même suffixe ;
+  - erreurs : 403 autre vendeur, 404 inconnue, 409 annonce vendue, 400 corps vide ou champ invalide. `statut` ne fait pas partie des champs modifiables.
+- Documentation Swagger (`/docs`) : schémas des requêtes et réponses, et codes d'erreur de chaque route.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

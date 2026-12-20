@@ -1,26 +1,78 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { AuthUser } from '../../common/auth/auth-user';
 import { Auth, CurrentUser } from '../../common/auth/decorators';
-import { AnnonceCreee, AnnoncesService, MonAnnonce } from './annonces.service';
+import { ANNONCE_MESSAGES, AnnonceCreee, AnnoncesService, MonAnnonce } from './annonces.service';
+import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto } from './dto/annonce-response.dto';
 import { CreateAnnonceDto } from './dto/create-annonce.dto';
+import { UpdateAnnonceDto } from './dto/update-annonce.dto';
+
+/** Identifiant mal formé : même réponse qu'une annonce inexistante. */
+const annonceId = new ParseUUIDPipe({
+  exceptionFactory: () => new NotFoundException({ code: 'ANNONCE_NOT_FOUND', message: ANNONCE_MESSAGES.notFound }),
+});
 
 @ApiTags('Annonces')
+@ApiUnauthorizedResponse({ description: 'Session absente ou expirée' })
 @Controller()
 export class AnnoncesController {
   constructor(private readonly annonces: AnnoncesService) {}
 
-  /** Crée une annonce (statut « En attente » de modération). Les photos sont envoyées avant via POST /uploads/photos. */
+  /**
+   * Crée une annonce, au statut « En attente » de modération (jamais publiée sans validation).
+   * Les photos sont envoyées avant (POST /uploads/signature puis envoi direct).
+   */
   @Post('annonces')
   @Auth()
+  @ApiCreatedResponse({ type: AnnonceCreeeDto })
+  @ApiBadRequestResponse({ description: 'Champs invalides : détail par champ dans `errors`, en français' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateAnnonceDto): Promise<AnnonceCreee> {
     return this.annonces.create(user.id, dto);
   }
 
-  /** Annonces du vendeur connecté. */
+  /**
+   * Modifie une annonce (propriétaire uniquement). Seuls les champs envoyés changent ; les photos envoyées
+   * remplacent les anciennes. L'annonce repasse « En attente » et le motif de rejet est effacé.
+   */
+  @Patch('annonces/:id')
+  @Auth()
+  @ApiOkResponse({ type: AnnonceDetailDto })
+  @ApiBadRequestResponse({ description: 'Champs invalides, ou aucune modification envoyée' })
+  @ApiForbiddenResponse({ description: 'L’annonce appartient à un autre vendeur' })
+  @ApiNotFoundResponse({ description: 'Annonce introuvable' })
+  @ApiConflictResponse({ description: 'Annonce vendue : plus modifiable' })
+  update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', annonceId) id: string,
+    @Body() dto: UpdateAnnonceDto,
+  ): Promise<AnnonceDetailDto> {
+    return this.annonces.update(user.id, id, dto);
+  }
+
+  /** Annonces du vendeur connecté, plus récentes d'abord. */
   @Get('vendeur/annonces')
   @Auth()
+  @ApiOkResponse({ type: [MonAnnonceDto] })
   mine(@CurrentUser() user: AuthUser): Promise<MonAnnonce[]> {
     return this.annonces.listMine(user.id);
+  }
+
+  /** Détail complet d'une de mes annonces (formulaire de modification), téléphone compris. */
+  @Get('vendeur/annonces/:id')
+  @Auth()
+  @ApiOkResponse({ type: AnnonceDetailDto })
+  @ApiForbiddenResponse({ description: 'L’annonce appartient à un autre vendeur' })
+  @ApiNotFoundResponse({ description: 'Annonce introuvable' })
+  detail(@CurrentUser() user: AuthUser, @Param('id', annonceId) id: string): Promise<AnnonceDetailDto> {
+    return this.annonces.getMine(user.id, id);
   }
 }
