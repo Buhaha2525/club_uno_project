@@ -1,6 +1,7 @@
 /** Catalogue public (US-10) : GET /annonces. */
 import { api } from '../api/client';
 import { Etat, ETATS } from './annonce';
+import { EMPTY_FILTERS, Filters, filtersToParams } from './filters';
 
 export interface AnnonceCard {
   id: string;
@@ -22,18 +23,18 @@ export interface PageAnnonces {
   hasMore: boolean;
 }
 
-export interface CatalogueQuery {
+export interface CatalogueQuery extends Partial<Filters> {
   page?: number;
-  categorie?: string;
-  q?: string;
+  /** 1 pour ne compter que les résultats (panneau des filtres) */
+  limit?: number;
 }
 
 export const PAGE_SIZE = 20;
 
-export function fetchCatalogue({ page = 1, categorie, q }: CatalogueQuery): Promise<PageAnnonces> {
-  const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
-  if (categorie) params.set('categorie', categorie);
-  if (q) params.set('q', q);
+/** La première page sans filtre a exactement l'adresse préchargée par index.html (US-10). */
+export function fetchCatalogue({ page = 1, limit = PAGE_SIZE, ...filters }: CatalogueQuery): Promise<PageAnnonces> {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  for (const [k, v] of filtersToParams({ ...EMPTY_FILTERS, ...filters })) params.set(k, v);
   return api<PageAnnonces>(`/annonces?${params}`);
 }
 

@@ -118,6 +118,7 @@ export class AnnoncesService {
   /**
    * GET /annonces : catalogue public. Seules les annonces ACTIVE d'un vendeur ACTIF (un compte suspendu
    * masque ses annonces), plus récentes d'abord. Jamais le téléphone.
+   * Filtres combinés en ET (US-11) : catégorie, état (neuf / occasion), fourchette de prix, ville, mot-clé.
    */
   async search(query: QueryAnnoncesDto): Promise<PageAnnoncesDto> {
     const { page = 1, limit = 20 } = query;
@@ -126,6 +127,20 @@ export class AnnoncesService {
     if (query.categorie) {
       params.push(query.categorie);
       where.push(`c.slug = $${params.length}`);
+    }
+    if (query.etat === 'neuf') where.push(`a.etat = 'NEUF'`);
+    if (query.etat === 'occasion') where.push(`a.etat <> 'NEUF'`);
+    if (query.prixMin !== undefined) {
+      params.push(query.prixMin);
+      where.push(`a.prix >= $${params.length}`);
+    }
+    if (query.prixMax !== undefined) {
+      params.push(query.prixMax);
+      where.push(`a.prix <= $${params.length}`);
+    }
+    if (query.ville) {
+      params.push(query.ville);
+      where.push(`a.ville = $${params.length}`);
     }
     if (query.q) {
       // Contient le mot-clé, sans majuscules ni accents (index idx_annonces_recherche). Fautes de frappe : US-12.

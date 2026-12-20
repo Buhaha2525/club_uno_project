@@ -22,12 +22,21 @@ describe('Catalogue public (e2e, US-10)', () => {
   let n = 0;
   const annonce = async (
     vendeurId: string,
-    o: { statut?: string; titre?: string; categorie?: string; heuresAvant?: number; description?: string } = {},
+    o: {
+      statut?: string;
+      titre?: string;
+      categorie?: string;
+      heuresAvant?: number;
+      description?: string;
+      etat?: string;
+      prix?: number;
+      ville?: string;
+    } = {},
   ) => {
     n += 1;
     const [{ id }] = await db.query(
       `INSERT INTO annonces (slug, vendeur_id, categorie_id, titre, description, etat, prix, ville, quartier, telephone, statut, publiee_le)
-       VALUES ($1, $2, $3, $4, $5, 'BON_ETAT', $6, 'Thiès', 'Randoulène', '771234567', $7::annonce_statut_enum,
+       VALUES ($1, $2, $3, $4, $5, $9::annonce_etat_enum, $6, $10, 'Randoulène', '771234567', $7::annonce_statut_enum,
                CASE WHEN $7::text = 'ACTIVE' THEN now() - make_interval(hours => $8) END)
        RETURNING id`,
       [
@@ -36,9 +45,11 @@ describe('Catalogue public (e2e, US-10)', () => {
         cat[o.categorie ?? 'ordinateurs-portables'],
         o.titre ?? `Annonce ${n}`,
         o.description ?? 'Description assez longue pour une annonce de test du catalogue public SecondTech Sn.',
-        1000 * n,
+        o.prix ?? 1000 * n,
         o.statut ?? 'ACTIVE',
         o.heuresAvant ?? n,
+        o.etat ?? 'BON_ETAT',
+        o.ville ?? 'Thiès',
       ],
     );
     await db.query(
@@ -153,5 +164,79 @@ describe('Catalogue public (e2e, US-10)', () => {
       'Catégorie invalide',
     );
     expect((await http().get('/annonces?statut=EN_ATTENTE').expect(400)).body.errors.statut).toBe('Champ non autorisé');
+  });
+
+  describe('US-11 · filtres combinables', () => {
+    beforeEach(async () => {
+      const v = await vendeur('771234567');
+      const tel = 'telephones-et-tablettes';
+      // La seule qui respecte les 4 conditions :
+      await annonce(v, { titre: 'OK iPhone 12', categorie: tel, etat: 'BON_ETAT', prix: 120000, ville: 'Dakar' });
+      await annonce(v, {
+        titre: 'OK Galaxy limite basse',
+        categorie: tel,
+        etat: 'POUR_PIECES',
+        prix: 50000,
+        ville: 'Dakar',
+      });
+      await annonce(v, {
+        titre: 'OK Tecno limite haute',
+        categorie: tel,
+        etat: 'TRES_BON_ETAT',
+        prix: 150000,
+        ville: 'Dakar',
+      });
+      // Une condition ratée chacune :
+      await annonce(v, { titre: 'Neuf', categorie: tel, etat: 'NEUF', prix: 120000, ville: 'Dakar' });
+      await annonce(v, { titre: 'Trop cher', categorie: tel, etat: 'BON_ETAT', prix: 150001, ville: 'Dakar' });
+      await annonce(v, { titre: 'Pas assez cher', categorie: tel, etat: 'BON_ETAT', prix: 49999, ville: 'Dakar' });
+      await annonce(v, { titre: 'À Thiès', categorie: tel, etat: 'BON_ETAT', prix: 120000, ville: 'Thiès' });
+      await annonce(v, {
+        titre: 'Ordinateur',
+        categorie: 'ordinateurs-portables',
+        etat: 'BON_ETAT',
+        prix: 120000,
+        ville: 'Dakar',
+      });
+      await annonce(v, {
+        titre: 'En attente',
+        categorie: tel,
+        etat: 'BON_ETAT',
+        prix: 120000,
+        ville: 'Dakar',
+        statut: 'EN_ATTENTE',
+      });
+    });
+    const titres = async (qs: string) => {
+      const res = await http().get(`/annonces?${qs}`).expect(200);
+      return { total: res.body.total, titres: res.body.items.map((a: { titre: string }) => a.titre).sort() };
+    };
+
+    it('Téléphones + Occasion + 50 000–150 000 + Dakar → seules celles qui respectent les 4 conditions', async () => {
+      expect(
+        await titres('categorie=telephones-et-tablettes&etat=occasion&prixMin=50000&prixMax=150000&ville=Dakar'),
+      ).toEqual({ total: 3, titres: ['OK Galaxy limite basse', 'OK Tecno limite haute', 'OK iPhone 12'] });
+    });
+
+    it('chaque filtre seul, et avec le mot-clé', async () => {
+      expect((await titres('etat=neuf')).titres).toEqual(['Neuf']);
+      expect((await titres('etat=OCCASION')).total).toBe(7);
+      expect((await titres('prixMin=150000')).titres).toEqual(['OK Tecno limite haute', 'Trop cher']);
+      expect((await titres('prixMax=50000')).titres).toEqual(['OK Galaxy limite basse', 'Pas assez cher']);
+      expect((await titres(`ville=${encodeURIComponent('Thiès')}`)).titres).toEqual(['À Thiès']);
+      expect((await titres('ville=Dakar&q=iphone')).titres).toEqual(['OK iPhone 12']);
+      expect((await titres('')).total).toBe(8);
+    });
+
+    it('filtres invalides → 400 en français', async () => {
+      const err = async (qs: string) => (await http().get(`/annonces?${qs}`).expect(400)).body.errors;
+      expect(await err('etat=reconditionne')).toEqual({ etat: 'État : neuf ou occasion' });
+      expect(await err('prixMin=-1')).toEqual({ prixMin: 'Prix minimum invalide' });
+      expect(await err('prixMax=abc')).toEqual({ prixMax: 'Prix maximum invalide' });
+      expect(await err('prixMin=150000&prixMax=50000')).toEqual({
+        prixMax: 'Le prix maximum doit être supérieur ou égal au prix minimum',
+      });
+      expect(await err('ville=Paris')).toEqual({ ville: 'Choisissez une ville dans la liste' });
+    });
   });
 });
