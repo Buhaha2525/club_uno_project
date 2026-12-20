@@ -10,6 +10,11 @@ import { AdminModule } from '../src/modules/admin/admin.module';
 import { AuthModule } from '../src/modules/auth/auth.module';
 import { CategoriesModule } from '../src/modules/categories/categories.module';
 import { HealthModule } from '../src/modules/health/health.module';
+import { AnnoncesModule } from '../src/modules/annonces/annonces.module';
+import { UploadsModule } from '../src/modules/uploads/uploads.module';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { NotificationsModule } from '../src/modules/notifications/notifications.module';
 import { SmsService } from '../src/modules/notifications/sms.service';
 
@@ -56,6 +61,8 @@ export async function createTestApp(opts: { beforeInit?: (app: INestApplication)
   process.env.AUTH_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.RESEND_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.LOGIN_RATE_LIMIT_PER_MINUTE ??= '10000';
+  process.env.UPLOAD_RATE_LIMIT_PER_MINUTE ??= '10000';
+  process.env.UPLOAD_DIR ??= mkdtempSync(join(tmpdir(), 'secondtech-uploads-'));
   const sms = new FakeSms();
   const clock = new FakeClock();
   const moduleRef = await Test.createTestingModule({
@@ -67,6 +74,8 @@ export async function createTestApp(opts: { beforeInit?: (app: INestApplication)
       AdminModule,
       CategoriesModule,
       HealthModule,
+      UploadsModule,
+      AnnoncesModule,
     ],
   })
     .overrideProvider(SmsService)

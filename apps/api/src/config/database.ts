@@ -3,6 +3,7 @@ import { CreateUsers1734220800000 } from '../database/migrations/1734220800000-C
 import { CreateOtpCodes1734307200000 } from '../database/migrations/1734307200000-CreateOtpCodes';
 import { CreateCategories1734393600000 } from '../database/migrations/1734393600000-CreateCategories';
 import { CreateAnnonces1734480000000 } from '../database/migrations/1734480000000-CreateAnnonces';
+import { AddAnnonceClientRef1734566400000 } from '../database/migrations/1734566400000-AddAnnonceClientRef';
 import { AdminLog } from '../modules/admin-logs/admin-log.entity';
 import { Annonce } from '../modules/annonces/annonce.entity';
 import { Photo } from '../modules/annonces/photo.entity';
@@ -20,6 +21,7 @@ export function databaseOptions(url = process.env.DATABASE_URL): DataSourceOptio
       CreateOtpCodes1734307200000,
       CreateCategories1734393600000,
       CreateAnnonces1734480000000,
+      AddAnnonceClientRef1734566400000,
     ],
     synchronize: false,
     ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,

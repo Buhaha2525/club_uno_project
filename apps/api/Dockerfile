@@ -30,6 +30,8 @@ COPY --from=build --chown=node:node /app/apps/api/dist ./apps/api/dist
 COPY --chown=node:node apps/api/package.json ./apps/api/
 COPY --chown=node:node apps/api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 WORKDIR /app/apps/api
+# Photos en stockage local (développement, PHOTO_STORAGE=local) : dossier accessible à l'utilisateur node
+RUN mkdir -p uploads && chown node:node uploads
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \

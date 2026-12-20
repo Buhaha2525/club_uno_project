@@ -2,6 +2,7 @@ import { ClipboardEvent, FormEvent, KeyboardEvent, useEffect, useRef, useState }
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { loadDraft } from '../lib/draft';
 import { Session } from '../lib/session';
 
 export const RESEND_DELAY_S = 45;
@@ -51,7 +52,9 @@ export function VerifyOtpPage() {
         json: { telephone: state.telephone, code: value },
       });
       signIn(session);
-      navigate('/vendeur', { replace: true, state: { bienvenue: true, depuisDepot: state.depuisDepot } });
+      // Annonce saisie avant l'inscription : elle part tout de suite (US-06).
+      const pending = state.depuisDepot || (await loadDraft())?.aPublier;
+      navigate(pending ? '/publication' : '/vendeur', { replace: true, state: { bienvenue: true } });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Une erreur est survenue. Réessayez.');
       setDigits(Array(LENGTH).fill(''));

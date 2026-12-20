@@ -13,6 +13,8 @@ export interface DraftPhoto {
   type: string;
   size: number;
   blob: Blob;
+  /** Renseigné quand la photo a été reçue par le serveur (US-06) : pas de nouvel envoi si on réessaie */
+  uploaded?: { publicId: string; url: string };
 }
 
 export interface Draft {
@@ -21,6 +23,8 @@ export interface Draft {
   etape: number;
   /** Vrai après « Publier mon annonce » : US-06 l'enverra dès que le vendeur est connecté. */
   aPublier: boolean;
+  /** Référence d'envoi de l'annonce : rejouer POST /annonces ne crée pas de doublon (US-06) */
+  clientRef?: string;
   updatedAt: number;
 }
 

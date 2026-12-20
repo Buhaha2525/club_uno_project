@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { HOME_BY_ROLE } from '../auth/messages';
+import { loadDraft } from '../lib/draft';
 import { Session } from '../lib/session';
 import { formatPhone, normalizePhone, PHONE_ERROR } from '../lib/phone';
 
@@ -54,7 +55,9 @@ export function LoginPage() {
     try {
       const session = await api<Session>('/auth/login', { method: 'POST', json: { telephone, password } });
       signIn(session);
-      navigate(destination(session), { replace: true });
+      // « Déjà un compte ? » depuis le dépôt : l'annonce enregistrée part après la connexion (US-06).
+      const pending = state.depuisDepot || (await loadDraft())?.aPublier;
+      navigate(pending && session.user.role === 'VENDEUR' ? '/publication' : destination(session), { replace: true });
     } catch (err) {
       setBusy(false);
       if (!(err instanceof ApiError)) return setGeneral('Une erreur est survenue. Réessayez.');

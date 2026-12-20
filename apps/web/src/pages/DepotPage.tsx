@@ -41,7 +41,6 @@ export function DepotPage() {
   const [errors, setErrors] = useState<DepotErrors>({});
   const [loaded, setLoaded] = useState(false);
   const [restored, setRestored] = useState(false);
-  const [ready, setReady] = useState(false);
   const dirty = useRef(false);
   const latest = useRef({ form, photos, etape });
   latest.current = { form, photos, etape };
@@ -91,7 +90,6 @@ export function DepotPage() {
 
   const set = <K extends keyof DepotForm>(k: K, v: DepotForm[K]) => {
     dirty.current = true;
-    setReady(false);
     const next = { ...form, [k]: v };
     setForm(next);
     if (errors[k]) setErrors({ ...errors, [k]: validateStep(etape, next, photos.length)[k] });
@@ -99,7 +97,6 @@ export function DepotPage() {
 
   const changePhotos = (p: DraftPhoto[]) => {
     dirty.current = true;
-    setReady(false);
     setPhotos(p);
     if (errors.photos) setErrors({ ...errors, photos: validateStep(1, form, p.length).photos });
   };
@@ -139,7 +136,7 @@ export function DepotPage() {
     await saveDraft({ form, photos, etape, aPublier: true });
     // Pas de compte demandé avant ce clic (CDC Épic 2) : la création se fait maintenant.
     if (!user) navigate('/inscription', { state: { depuisDepot: true, titreAnnonce: form.titre.trim() } });
-    else setReady(true); // US-06 / US-09 : envoi de l'annonce pour un vendeur déjà connecté
+    else navigate('/publication'); // vendeur déjà connecté : envoi immédiat (US-06)
   };
 
   const restart = async () => {
@@ -205,12 +202,6 @@ export function DepotPage() {
             <button type="button" className="link-btn" onClick={restart}>
               Recommencer
             </button>
-          </div>
-        )}
-        {ready && (
-          <div className="note" role="status">
-            Votre annonce est prête ✓ Elle est conservée sur ce téléphone ; l’envoi pour validation arrive avec la carte
-            US-09.
           </div>
         )}
 

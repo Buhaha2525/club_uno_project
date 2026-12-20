@@ -28,6 +28,7 @@ import { Photo } from './photo.entity';
  */
 @Entity('annonces')
 @Unique('uq_annonces_slug', ['slug'])
+@Unique('uq_annonces_client_ref', ['vendeurId', 'clientRef'])
 @Index('idx_annonces_statut_publiee', { synchronize: false })
 @Index('idx_annonces_recherche', { synchronize: false })
 @Index('idx_annonces_categorie', ['categorieId'])
@@ -102,6 +103,9 @@ export class Annonce {
   @Column({ name: 'publiee_le', type: 'timestamptz', nullable: true }) publieeLe!: Date | null;
 
   @Column({ name: 'vendue_le', type: 'timestamptz', nullable: true }) vendueLe!: Date | null;
+
+  /** Référence d'envoi du navigateur : rend POST /annonces rejouable sans doublon (US-06) */
+  @Column({ name: 'client_ref', type: 'uuid', nullable: true }) clientRef!: string | null;
 
   @OneToMany(() => Photo, (p) => p.annonce) photos?: Photo[];
 

@@ -7,6 +7,14 @@ const PRIORITY = ['whitelistValidation', 'isDefined', 'isNotEmpty', 'isString'];
  * puisse afficher chaque message sous le bon champ :
  * { statusCode: 400, message: "…", errors: { telephone: "Numéro sénégalais invalide…" } }
  */
+function firstNestedConstraints(e: ValidationError): Record<string, string> | undefined {
+  for (const child of e.children ?? []) {
+    const found = child.constraints ?? firstNestedConstraints(child);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 export function buildValidationPipe() {
   return new ValidationPipe({
     whitelist: true,
@@ -15,7 +23,8 @@ export function buildValidationPipe() {
     exceptionFactory: (validationErrors: ValidationError[]) => {
       const errors: Record<string, string> = {};
       for (const e of validationErrors) {
-        const c = e.constraints ?? {};
+        // Objets imbriqués (ex. photos[0].url) : le premier message trouvé est rattaché au champ parent.
+        const c = e.constraints ?? firstNestedConstraints(e) ?? {};
         // Un champ absent doit afficher « … est obligatoire », pas une règle de longueur ou de format.
         const key = PRIORITY.find((k) => k in c) ?? Object.keys(c)[0];
         errors[e.property] = key === 'whitelistValidation' ? 'Champ non autorisé' : key ? c[key] : 'Valeur invalide';

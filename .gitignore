@@ -5,3 +5,6 @@ coverage
 *.log
 *.tsbuildinfo
 .idea
+
+# Photos stockées en local en développement (PHOTO_STORAGE=local)
+apps/api/uploads/

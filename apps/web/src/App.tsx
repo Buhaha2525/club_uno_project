@@ -4,8 +4,10 @@ import { RequireAuth } from './auth/RequireAuth';
 import { DepotPage } from './pages/DepotPage';
 import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { PublishPage } from './pages/PublishPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SpacePage } from './pages/SpacePage';
+import { VendeurPage } from './pages/VendeurPage';
 import { VerifyOtpPage } from './pages/VerifyOtpPage';
 
 export function App() {
@@ -18,10 +20,18 @@ export function App() {
         <Route path="/verification" element={<VerifyOtpPage />} />
         <Route path="/connexion" element={<LoginPage />} />
         <Route
+          path="/publication"
+          element={
+            <RequireAuth>
+              <PublishPage />
+            </RequireAuth>
+          }
+        />
+        <Route
           path="/vendeur/*"
           element={
             <RequireAuth>
-              <SpacePage titre="Espace vendeur" carte="US-17" />
+              <VendeurPage />
             </RequireAuth>
           }
         />
