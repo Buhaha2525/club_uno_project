@@ -14,7 +14,7 @@ export interface DraftPhoto {
   size: number;
   blob: Blob;
   /** Renseigné quand la photo a été reçue par le serveur (US-06) : pas de nouvel envoi si on réessaie */
-  uploaded?: { publicId: string; url: string };
+  uploaded?: { publicId: string; url: string; version?: number; signature?: string };
 }
 
 export interface Draft {

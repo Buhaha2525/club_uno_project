@@ -17,6 +17,7 @@ export interface AppConfig {
     dir: string;
     /** Adresse publique de l'API, utilisée pour les URL des photos locales */
     publicUrl: string;
+    cloudinary: { cloudName: string; apiKey: string; apiSecret: string; folder: string };
   };
   /** Requêtes par minute et par adresse IP sur /auth/* */
   authRateLimitPerMinute: number;
@@ -47,7 +48,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const storage = (env.PHOTO_STORAGE ?? 'local') as PhotoStorageName;
   if (!['local', 'cloudinary'].includes(storage)) errors.push('PHOTO_STORAGE doit valoir local ou cloudinary');
   if (storage === 'cloudinary')
-    errors.push('PHOTO_STORAGE=cloudinary arrive avec la carte US-07 : utilisez local pour l’instant');
+    ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']
+      .filter((k) => !env[k])
+      .forEach((k) => errors.push(`${k} est obligatoire avec PHOTO_STORAGE=cloudinary`));
   if (production && storage === 'local')
     errors.push('PHOTO_STORAGE=local est interdit en production (disque du serveur non persistant)');
 
@@ -71,6 +74,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       storage,
       dir: env.UPLOAD_DIR ?? 'uploads',
       publicUrl: (env.API_PUBLIC_URL ?? `http://localhost:${env.PORT ?? 3000}`).replace(/\/$/, ''),
+      cloudinary: {
+        cloudName: env.CLOUDINARY_CLOUD_NAME ?? '',
+        apiKey: env.CLOUDINARY_API_KEY ?? '',
+        apiSecret: env.CLOUDINARY_API_SECRET ?? '',
+        /** Dossier racine des photos d'annonces ; chaque vendeur a son sous-dossier */
+        folder: (env.CLOUDINARY_FOLDER ?? 'secondtech/annonces').replace(/^\/+|\/+$/g, ''),
+      },
     },
     authRateLimitPerMinute: Number(env.AUTH_RATE_LIMIT_PER_MINUTE ?? 20),
   };

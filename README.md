@@ -176,7 +176,18 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Après le code SMS (`/verification`) ou via « Déjà un compte ? Se connecter », la page `/publication` envoie les photos une par une (« Envoi des photos 2/4… »), crée l'annonce (`POST /annonces`, statut **En attente**), vide le brouillon et ouvre `/vendeur` : « Annonce envoyée ✓ Elle sera visible après validation. »
 - Coupure réseau : le brouillon reste, message clair + bouton « Réessayer ». Les photos déjà reçues ne sont pas renvoyées et la référence d'envoi (`clientRef`) empêche toute annonce en double.
 - API : `POST /uploads/photos` (JPEG/PNG/WEBP vérifiés par leur contenu, 5 Mo, 30 envois/min), `POST /annonces`, `GET /vendeur/annonces`.
-- Stockage des photos : `PHOTO_STORAGE=local` (dossier `UPLOAD_DIR`, servi sous `/uploads/`) en développement ; Cloudinary arrive avec US-07, et `local` est refusé en production.
+- Stockage des photos : voir US-07.
+
+### US-07 — Photos : compression dans le navigateur et Cloudinary
+
+- 1 à 6 photos, JPEG/PNG/WEBP. Refus avec un message par fichier : format (« "photo.heic" : format non accepté… »), poids, 7e photo, image illisible. « Continuer » est bloqué sans photo et pendant la préparation.
+- Chaque photo est compressée dès qu'on la choisit : 1600 px maximum, WEBP qualité 0,8 (JPEG si le navigateur ne sait pas produire de WEBP). Si le résultat dépasse 600 Ko, la qualité descend à 0,7 puis 0,6. Orientation de l'appareil photo respectée.
+- Limite de 5 Mo : elle s'applique à la photo envoyée, après compression. Un original jusqu'à 20 Mo (photo de téléphone) est donc accepté puis allégé ; exemple mesuré : 8,3 Mo → 464 Ko.
+- `POST /uploads/signature` (vendeur connecté) indique comment envoyer :
+  - `cloudinary` : envoi **direct** du navigateur vers Cloudinary, avec des champs signés par l'API (dossier `secondtech/annonces/<vendeur>`, formats jpg/png/webp, redimensionnement 1600 px). Le secret ne quitte jamais l'API.
+  - `local` : envoi vers `POST /uploads/photos` (développement).
+- À la création de l'annonce, l'API revérifie la réponse signée de Cloudinary (`public_id` + `version`), sans appel réseau : impossible d'utiliser une photo qui n'est pas passée par notre compte ou qui appartient à un autre vendeur.
+- Activer Cloudinary : `PHOTO_STORAGE=cloudinary` + `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` dans `.env` (aucun « upload preset » à créer).
 
 ## Conventions
 

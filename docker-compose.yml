@@ -36,7 +36,12 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
       SMS_PROVIDER: console
-      PHOTO_STORAGE: local
+      # local par défaut ; PHOTO_STORAGE=cloudinary + les 3 clés dans .env pour tester Cloudinary (US-07)
+      PHOTO_STORAGE: ${PHOTO_STORAGE:-local}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-secondtech/annonces}
       API_PUBLIC_URL: http://localhost:${API_PORT:-3000}
       SWAGGER_ENABLED: 'true'
       RUN_MIGRATIONS: 'true'

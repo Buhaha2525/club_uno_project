@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 export interface StoredPhoto {
   url: string;
-  /** Identifiant de la photo chez le stockage, préfixé par le dossier du vendeur : annonces/<userId>/<fichier> */
+  /** Identifiant de la photo chez le stockage, toujours dans le dossier du vendeur (voir ownerPrefix) */
   publicId: string;
 }
 
@@ -14,15 +14,34 @@ export interface UploadedFile {
   mimetype: string;
 }
 
-/** Où sont rangées les photos. Local en développement ; Cloudinary avec US-07. */
+/** Photo annoncée par le navigateur dans POST /annonces. version et signature : réponse de Cloudinary. */
+export interface PhotoRef {
+  publicId: string;
+  version?: number;
+  signature?: string;
+}
+
+/**
+ * Comment le navigateur envoie une photo (POST /uploads/signature) :
+ * - cloudinary : directement à Cloudinary, avec ces champs signés (rien ne transite par notre serveur) ;
+ * - local : multipart vers POST /uploads/photos de l'API (développement).
+ */
+export type UploadTicket =
+  | { provider: 'cloudinary'; uploadUrl: string; fileField: 'file'; fields: Record<string, string>; maxBytes: number }
+  | { provider: 'local'; uploadUrl: string; fileField: 'photo'; fields: Record<string, never>; maxBytes: number };
+
 export interface PhotoStorage {
-  save(userId: string, file: UploadedFile): Promise<StoredPhoto>;
-  exists(publicId: string): Promise<boolean>;
-  urlOf(publicId: string): string;
+  readonly name: 'local' | 'cloudinary';
+  ticket(userId: string): UploadTicket;
+  /** URL publique si la photo existe et appartient bien au vendeur ; null sinon. */
+  verify(userId: string, photo: PhotoRef): Promise<string | null>;
 }
 
 export const PHOTO_STORAGE = Symbol('PHOTO_STORAGE');
+/** Règle CDC : 5 Mo par photo (contrôlée après compression dans le navigateur). */
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+/** Les photos sont réduites à 1600 px de côté maximum. */
+export const PHOTO_MAX_SIDE = 1600;
 
 /** Type réel du fichier d'après ses premiers octets (le type annoncé par le navigateur n'est pas fiable). */
 export function detectImageType(buf: Buffer): 'jpg' | 'png' | 'webp' | null {
@@ -34,11 +53,12 @@ export function detectImageType(buf: Buffer): 'jpg' | 'png' | 'webp' | null {
   return null;
 }
 
-/** Préfixe obligatoire des photos d'un vendeur : un vendeur ne peut pas réutiliser les photos d'un autre. */
+/** Préfixe des photos d'un vendeur en stockage local : un vendeur ne peut pas réutiliser les photos d'un autre. */
 export const ownerPrefix = (userId: string) => `annonces/${userId}/`;
 
 /** Stockage sur le disque de l'API, servi sous /uploads (développement uniquement). */
 export class LocalPhotoStorage implements PhotoStorage {
+  readonly name = 'local' as const;
   readonly root: string;
 
   constructor(
@@ -48,24 +68,115 @@ export class LocalPhotoStorage implements PhotoStorage {
     this.root = resolve(dir);
   }
 
+  ticket(): UploadTicket {
+    return {
+      provider: 'local',
+      uploadUrl: `${this.publicUrl}/uploads/photos`,
+      fileField: 'photo',
+      fields: {},
+      maxBytes: PHOTO_MAX_BYTES,
+    };
+  }
+
   async save(userId: string, file: UploadedFile): Promise<StoredPhoto> {
     const ext = detectImageType(file.buffer);
     if (!ext) throw new Error('format non accepté');
     const publicId = `${ownerPrefix(userId)}${randomUUID()}.${ext}`;
     await mkdir(join(this.root, ownerPrefix(userId)), { recursive: true });
     await writeFile(join(this.root, publicId), file.buffer);
-    return { publicId, url: `${this.publicUrl}/uploads/${publicId}` };
+    return { publicId, url: this.urlOf(publicId) };
   }
 
-  async exists(publicId: string): Promise<boolean> {
-    if (!/^annonces\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(publicId)) return false;
-    return stat(join(this.root, publicId)).then(
+  async verify(userId: string, { publicId }: PhotoRef): Promise<string | null> {
+    if (!publicId.startsWith(ownerPrefix(userId))) return null;
+    if (!/^annonces\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(publicId)) return null;
+    const found = await stat(join(this.root, publicId)).then(
       (s) => s.isFile(),
       () => false,
     );
+    return found ? this.urlOf(publicId) : null;
   }
 
   urlOf(publicId: string): string {
     return `${this.publicUrl}/uploads/${publicId}`;
+  }
+}
+
+/**
+ * Signature Cloudinary : paramètres triés par nom, « clé=valeur » joints par &, suivis du secret, puis SHA-1.
+ * https://cloudinary.com/documentation/authentication_signatures
+ */
+export function cloudinarySign(params: Record<string, string | number>, apiSecret: string): string {
+  const payload = Object.keys(params)
+    .filter((k) => params[k] !== '' && params[k] !== undefined)
+    .sort()
+    .map((k) => `${k}=${params[k]}`)
+    .join('&');
+  return createHash('sha1')
+    .update(payload + apiSecret)
+    .digest('hex');
+}
+
+const sameHex = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+
+export interface CloudinaryOptions {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  folder: string;
+}
+
+/**
+ * Cloudinary, envoi direct depuis le navigateur. Le serveur ne fait que signer :
+ * - à l'envoi : dossier du vendeur, formats jpg/png/webp, redimensionnement 1600 px (paramètres signés,
+ *   donc impossibles à modifier côté navigateur) ;
+ * - à la création de l'annonce : la réponse de Cloudinary (public_id + version) est signée avec notre secret ;
+ *   on la vérifie, sans appel réseau, pour être sûr que la photo a bien été reçue par notre compte.
+ */
+export class CloudinaryPhotoStorage implements PhotoStorage {
+  readonly name = 'cloudinary' as const;
+
+  constructor(
+    private readonly options: CloudinaryOptions,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  folderOf(userId: string) {
+    return `${this.options.folder}/${userId}`;
+  }
+
+  ticket(userId: string): UploadTicket {
+    const signed = {
+      allowed_formats: 'jpg,png,webp',
+      folder: this.folderOf(userId),
+      timestamp: String(Math.floor(this.now() / 1000)),
+      transformation: `c_limit,w_${PHOTO_MAX_SIDE},h_${PHOTO_MAX_SIDE}`,
+    };
+    return {
+      provider: 'cloudinary',
+      uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(this.options.cloudName)}/image/upload`,
+      fileField: 'file',
+      fields: { ...signed, api_key: this.options.apiKey, signature: cloudinarySign(signed, this.options.apiSecret) },
+      maxBytes: PHOTO_MAX_BYTES,
+    };
+  }
+
+  verify(userId: string, { publicId, version, signature }: PhotoRef): Promise<string | null> {
+    const ok =
+      publicId.startsWith(`${this.folderOf(userId)}/`) &&
+      /^[\w/-]+$/.test(publicId) &&
+      !publicId.includes('..') &&
+      Number.isInteger(version) &&
+      (version as number) > 0 &&
+      typeof signature === 'string' &&
+      /^[0-9a-f]{40}$/.test(signature) &&
+      sameHex(signature, cloudinarySign({ public_id: publicId, version: version as number }, this.options.apiSecret));
+    return Promise.resolve(ok ? this.urlOf(publicId, version as number) : null);
+  }
+
+  /** f_auto,q_auto : Cloudinary choisit le format et la qualité les plus légers pour chaque téléphone. */
+  urlOf(publicId: string, version: number): string {
+    return `https://res.cloudinary.com/${this.options.cloudName}/image/upload/f_auto,q_auto/v${version}/${publicId}`;
   }
 }
