@@ -23,14 +23,16 @@ import { Photo } from './photo.entity';
  * Index déclarés `synchronize: false` : définis dans la migration avec un tri ou une expression
  * que TypeORM ne sait pas décrire ; il ne doit ni les recréer ni les supprimer.
  * - idx_annonces_statut_publiee : (statut, publiee_le DESC) — catalogue des annonces actives, plus récentes d'abord
- * - idx_annonces_recherche : GIN pg_trgm sur immutable_unaccent(lower(titre || ' ' || description)).
- *   La recherche (US-12) doit filtrer avec exactement la même expression pour utiliser l'index.
+ * - idx_annonces_recherche : GIN pg_trgm sur immutable_unaccent(lower(titre || ' ' || description)) — mot trouvé tel quel.
+ * - idx_annonces_trgm : GIN pg_trgm sur immutable_unaccent(lower(titre)) — mot trouvé malgré une faute (US-12).
+ *   La recherche (recherche.ts) filtre avec exactement les mêmes expressions pour utiliser ces index.
  */
 @Entity('annonces')
 @Unique('uq_annonces_slug', ['slug'])
 @Unique('uq_annonces_client_ref', ['vendeurId', 'clientRef'])
 @Index('idx_annonces_statut_publiee', { synchronize: false })
 @Index('idx_annonces_recherche', { synchronize: false })
+@Index('idx_annonces_trgm', { synchronize: false })
 @Index('idx_annonces_categorie', ['categorieId'])
 @Index('idx_annonces_prix', ['prix'])
 @Index('idx_annonces_ville', ['ville'])

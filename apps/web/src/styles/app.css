@@ -1099,3 +1099,9 @@ a.btn {
 .sheet-actions .btn-primary {
   flex: 1;
 }
+.search-bar svg {
+  flex: none; /* sinon le champ de saisie écrase la loupe à 0 px */
+}
+.search-bar input {
+  min-width: 0;
+}

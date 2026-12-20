@@ -12,6 +12,7 @@ import { AnnonceStatut } from '../../common/enums';
 import { CategoriesService } from '../categories/categories.service';
 import { PHOTO_STORAGE, PhotoStorage } from '../uploads/photo-storage';
 import { CardRow, thumb, toCard } from './annonce.mapper';
+import { conditionsRecherche, SEUIL_SIMILARITE } from './recherche';
 import { Annonce } from './annonce.entity';
 import { CreateAnnonceDto, phone9 } from './dto/create-annonce.dto';
 import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto, PageAnnoncesDto } from './dto/annonce-response.dto';
@@ -142,29 +143,38 @@ export class AnnoncesService {
       params.push(query.ville);
       where.push(`a.ville = $${params.length}`);
     }
-    if (query.q) {
-      // Contient le mot-clé, sans majuscules ni accents (index idx_annonces_recherche). Fautes de frappe : US-12.
-      params.push(`%${query.q.toLowerCase().replace(/[\\%_]/g, (ch: string) => `\\${ch}`)}%`);
-      where.push(
-        `immutable_unaccent(lower(a.titre || ' ' || a.description)) LIKE immutable_unaccent($${params.length})`,
-      );
+    // Mot-clé (US-12) : chaque mot trouvé exactement, ou approximativement dans le titre.
+    const recherche = query.q ? conditionsRecherche(query.q, params.length + 1) : null;
+    if (recherche) {
+      params.push(...recherche.params);
+      where.push(...recherche.where);
     }
     const from = `FROM annonces a
         JOIN users u ON u.id = a.vendeur_id
         JOIN categories c ON c.id = a.categorie_id
        WHERE ${where.join(' AND ')}`;
 
-    const [{ total }] = await this.db.query(`SELECT count(*)::int AS total ${from}`, params);
-    const rows: CardRow[] = await this.db.query(
-      `SELECT a.id, a.slug, a.titre, a.prix, a.etat, a.ville,
-              COALESCE(a.publiee_le, a.created_at) AS "publieeLe",
-              (SELECT p.url FROM photos p WHERE p.annonce_id = a.id AND p.principale LIMIT 1) AS photo
-         ${from}
-       ORDER BY a.publiee_le DESC NULLS LAST, a.created_at DESC, a.id DESC
-       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-      [...params, limit, (page - 1) * limit],
-    );
-    return { items: rows.map(toCard), page, limit, total, hasMore: page * limit < total };
+    // Avec un mot-clé : d'abord les annonces où les mots sont trouvés exactement, puis les plus récentes.
+    const ordre = `${recherche ? `${recherche.exact} DESC, ` : ''}a.publiee_le DESC NULLS LAST, a.created_at DESC, a.id DESC`;
+
+    return this.db.transaction(async (m) => {
+      // Seuil de similarité de l'opérateur <<%, pour cette transaction seulement.
+      if (recherche)
+        await m.query(`SELECT set_config('pg_trgm.strict_word_similarity_threshold', $1, true)`, [
+          String(SEUIL_SIMILARITE),
+        ]);
+      const [{ total }] = await m.query(`SELECT count(*)::int AS total ${from}`, params);
+      const rows: CardRow[] = await m.query(
+        `SELECT a.id, a.slug, a.titre, a.prix, a.etat, a.ville,
+                COALESCE(a.publiee_le, a.created_at) AS "publieeLe",
+                (SELECT p.url FROM photos p WHERE p.annonce_id = a.id AND p.principale LIMIT 1) AS photo
+           ${from}
+         ORDER BY ${ordre}
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, (page - 1) * limit],
+      );
+      return { items: rows.map(toCard), page, limit, total, hasMore: page * limit < total };
+    });
   }
 
   /** GET /vendeur/annonces/:id : détail complet, pour le propriétaire uniquement. */
