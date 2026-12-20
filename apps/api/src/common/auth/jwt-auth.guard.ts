@@ -41,3 +41,24 @@ export class JwtAuthGuard implements CanActivate {
     return true;
   }
 }
+
+/**
+ * Route publique qui reconnaît quand même l'utilisateur connecté (aperçu d'une annonce non publiée
+ * par son vendeur ou un admin, US-14). Sans jeton, ou avec un jeton invalide, expiré ou d'un compte
+ * suspendu : la requête continue en visiteur anonyme, sans erreur.
+ */
+@Injectable()
+export class OptionalAuthGuard implements CanActivate {
+  constructor(private readonly guard: JwtAuthGuard) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const req = ctx.switchToHttp().getRequest<Request & { user?: AuthUser }>();
+    if (!req.headers.authorization) return true;
+    try {
+      await this.guard.canActivate(ctx);
+    } catch {
+      req.user = undefined;
+    }
+    return true;
+  }
+}

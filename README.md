@@ -234,6 +234,15 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - `GET /annonces?sort=` : `recent` (par défaut, date de publication décroissante ; avec un mot-clé, les annonces où les mots sont trouvés tels quels d'abord), `prix_asc`, `prix_desc`. À prix égal, la plus récente d'abord, puis l'identifiant : l'ordre est complet, la pagination ne saute ni ne répète aucune annonce. Tri inconnu → 400.
 - Accueil : liste « Trier : Plus récent / Prix croissant / Prix décroissant » à côté du bouton Filtres (barre sous les catégories). Le tri est dans l'adresse (`&sort=prix_asc`, absent pour « Plus récent »), se combine avec filtres et recherche, et reste en place après « Tout effacer ».
 
+### US-14 — Fiche produit publique
+
+- `GET /annonces/:id` (sans compte) : annonce **en ligne ou vendue** d'un vendeur actif. Sinon 404 (« Annonce introuvable »), sauf pour son vendeur ou un admin connectés, qui la voient en aperçu (`apercu: true`, jamais mise en cache). Vendeur limité : prénom, ville, date d'inscription, nombre d'annonces en ligne. **Ni nom de famille, ni téléphone, ni WhatsApp** (le contact passera par US-15). Photos en 1080 px (Cloudinary), principale d'abord.
+- Garde `OptionalAuthGuard` / `@OptionalAuth()` : route publique qui reconnaît l'utilisateur s'il est connecté ; un jeton invalide n'empêche pas de voir une annonce publique.
+- Adresse de la fiche : `/annonce/<slug>-<id>` (ex. `/annonce/hp-elitebook-840-g6-3f9a2c-3f9a2c10-…`). Après un changement de titre, l'ancienne adresse redirige vers la nouvelle.
+- Page : galerie qui défile au doigt (scroll-snap) avec compteur « 1/4 », flèches sur ordinateur, plein écran, boutons retour et partager. Puis prix en grand + « Négociable », état, catégorie, ville · quartier, date ; description ; caractéristiques renseignées ; vendeur (initiale, prénom, ville, ancienneté) ; barre de contact fixe (boutons branchés par US-15).
+- Annonce vendue : bandeau « VENDU » sur la photo, prix barré, contact remplacé par « Ce produit n'est plus disponible » ; même adresse.
+- Titre de l'onglet : « titre – prix | SecondTech Sn ».
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

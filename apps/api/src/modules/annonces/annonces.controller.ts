@@ -9,7 +9,9 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import { Response } from 'express';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -21,9 +23,15 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { AuthUser } from '../../common/auth/auth-user';
-import { Auth, CurrentUser } from '../../common/auth/decorators';
+import { Auth, CurrentUser, OptionalAuth } from '../../common/auth/decorators';
 import { ANNONCE_MESSAGES, AnnonceCreee, AnnoncesService, MonAnnonce } from './annonces.service';
-import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto, PageAnnoncesDto } from './dto/annonce-response.dto';
+import {
+  AnnonceCreeeDto,
+  AnnonceDetailDto,
+  AnnoncePubliqueDto,
+  MonAnnonceDto,
+  PageAnnoncesDto,
+} from './dto/annonce-response.dto';
 import { QueryAnnoncesDto } from './dto/query-annonces.dto';
 import { CreateAnnonceDto } from './dto/create-annonce.dto';
 import { UpdateAnnonceDto } from './dto/update-annonce.dto';
@@ -50,6 +58,27 @@ export class AnnoncesController {
   @ApiBadRequestResponse({ description: 'Paramètre invalide (page, limit > 48…)' })
   search(@Query() query: QueryAnnoncesDto): Promise<PageAnnoncesDto> {
     return this.annonces.search(query);
+  }
+
+  /**
+   * Fiche produit publique (US-14), sans compte : annonce en ligne ou vendue. Une annonce en attente,
+   * rejetée ou archivée renvoie 404, sauf pour son vendeur ou un admin connectés (aperçu).
+   * Jamais de numéro de téléphone (le contact passe par US-15).
+   */
+  @Get('annonces/:id')
+  @OptionalAuth()
+  @ApiOkResponse({ type: AnnoncePubliqueDto })
+  @ApiNotFoundResponse({ description: 'Annonce introuvable ou non publiée' })
+  async findPublic(
+    @Param('id', annonceId) id: string,
+    @CurrentUser() viewer: AuthUser | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AnnoncePubliqueDto> {
+    const annonce = await this.annonces.findPublic(id, viewer);
+    // Un aperçu (annonce non publique) ne doit jamais rester dans un cache partagé.
+    res.setHeader('Cache-Control', annonce.apercu ? 'private, no-store' : 'public, max-age=60');
+    res.setHeader('Vary', 'Authorization');
+    return annonce;
   }
 
   /**

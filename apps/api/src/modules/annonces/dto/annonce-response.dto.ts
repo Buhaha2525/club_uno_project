@@ -95,3 +95,48 @@ export class PageAnnoncesDto {
   /** Il reste des annonces après cette page */
   hasMore!: boolean;
 }
+
+/** Photo de la fiche (US-14) */
+export class PhotoPubliqueDto {
+  /** Grande taille (1080 px, format et qualité automatiques chez Cloudinary) */
+  url!: string;
+  /** Vignette 4:3 */
+  thumb!: string;
+  principale!: boolean;
+}
+
+/** Vendeur vu par le public : jamais de nom de famille ni de numéro (US-14) */
+export class VendeurPublicDto {
+  prenom!: string;
+  ville!: string;
+  /** Date de création du compte */
+  membreDepuis!: Date;
+  /** Annonces en ligne de ce vendeur */
+  annoncesActives!: number;
+}
+
+/** GET /annonces/:id : fiche produit publique (US-14). Sans téléphone ni WhatsApp (contact : US-15). */
+export class AnnoncePubliqueDto {
+  id!: string;
+  slug!: string;
+  titre!: string;
+  prix!: number;
+  negociable!: boolean;
+  etat!: EtatProduit;
+  categorie!: { nom: string; slug: string };
+  ville!: string;
+  quartier!: string;
+  description!: string;
+  marque!: string | null;
+  anneeAchat!: number | null;
+  couleur!: string | null;
+  reference!: string | null;
+  /** ACTIVE ou VENDUE pour le public ; autre statut seulement en aperçu */
+  statut!: AnnonceStatut;
+  publieeLe!: Date | null;
+  /** Photo principale d'abord, puis dans l'ordre choisi par le vendeur */
+  photos!: PhotoPubliqueDto[];
+  vendeur!: VendeurPublicDto;
+  /** true : annonce non publique, visible seulement par son vendeur ou un admin */
+  apercu!: boolean;
+}

@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../../modules/users/users.service';
 import { Role, UserStatut } from '../enums';
-import { JwtAuthGuard } from './jwt-auth.guard';
+import { JwtAuthGuard, OptionalAuthGuard } from './jwt-auth.guard';
 import { RolesGuard, ROLES_KEY } from './roles.guard';
 
 const ctxFor = (req: object, handlerRoles?: Role[]) => {
@@ -71,5 +71,38 @@ describe('RolesGuard', () => {
 
   it.each([{ user: { id: 'u', role: Role.VENDEUR } }, {}])('refuse en 403 sinon (%#)', (req) => {
     expect(() => guard.canActivate(ctxFor(req, [Role.ADMIN]))).toThrow(ForbiddenException);
+  });
+});
+
+describe('OptionalAuthGuard (US-14)', () => {
+  const jwt = new JwtService({ secret: 's', signOptions: { expiresIn: '1h' } });
+  const users = { findById: jest.fn() };
+  const guard = new OptionalAuthGuard(new JwtAuthGuard(jwt, users as unknown as UsersService));
+
+  it('sans jeton : visiteur anonyme', async () => {
+    const req: { headers: object; user?: unknown } = { headers: {} };
+    await expect(guard.canActivate(ctxFor(req))).resolves.toBe(true);
+    expect(req.user).toBeUndefined();
+  });
+
+  it('jeton valide : utilisateur reconnu', async () => {
+    users.findById.mockResolvedValue({ id: 'u1', role: Role.ADMIN, statut: UserStatut.ACTIF });
+    const req: { headers: object; user?: unknown } = {
+      headers: { authorization: `Bearer ${jwt.sign({ sub: 'u1' })}` },
+    };
+    await expect(guard.canActivate(ctxFor(req))).resolves.toBe(true);
+    expect(req.user).toEqual({ id: 'u1', role: Role.ADMIN });
+  });
+
+  it('jeton invalide ou compte suspendu : visiteur anonyme, sans erreur', async () => {
+    const req: { headers: object; user?: unknown } = { headers: { authorization: 'Bearer faux' } };
+    await expect(guard.canActivate(ctxFor(req))).resolves.toBe(true);
+    expect(req.user).toBeUndefined();
+    users.findById.mockResolvedValue({ id: 'u1', role: Role.VENDEUR, statut: UserStatut.SUSPENDU });
+    const req2: { headers: object; user?: unknown } = {
+      headers: { authorization: `Bearer ${jwt.sign({ sub: 'u1' })}` },
+    };
+    await expect(guard.canActivate(ctxFor(req2))).resolves.toBe(true);
+    expect(req2.user).toBeUndefined();
   });
 });
