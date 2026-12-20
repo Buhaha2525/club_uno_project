@@ -1,7 +1,8 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { Check, Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { Role, UserStatut } from '../../common/enums';
 
 @Entity('users')
+@Check('ck_users_telephone', `"telephone" ~ '^(7[05678]|33)[0-9]{7}$'`)
 export class User {
   @PrimaryGeneratedColumn('uuid') id!: string;
 

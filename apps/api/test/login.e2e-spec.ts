@@ -32,7 +32,7 @@ describe('Connexion & guards (e2e, US-03)', () => {
   });
   afterAll(async () => app?.close());
   beforeEach(async () => {
-    await db.query('TRUNCATE users, otp_codes');
+    await db.query('TRUNCATE users, otp_codes CASCADE');
     sms.sent = [];
   });
 

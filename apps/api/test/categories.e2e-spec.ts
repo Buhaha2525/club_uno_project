@@ -16,7 +16,7 @@ describe('Catégories & seed (e2e, US-04)', () => {
     ({ app, db } = await createTestApp());
   });
   afterAll(async () => app?.close());
-  beforeEach(async () => db.query('TRUNCATE categories, users, otp_codes'));
+  beforeEach(async () => db.query('TRUNCATE categories, users, otp_codes CASCADE'));
 
   const count = async () => (await db.query('SELECT count(*)::int AS n FROM categories'))[0].n;
 
