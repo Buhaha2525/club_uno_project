@@ -1,13 +1,18 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { UserStatut } from '../../common/enums';
+import { Role, UserStatut } from '../../common/enums';
 import { maskPhone, normalizePhone } from '../../common/phone.util';
+import { User } from '../users/user.entity';
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
-import { OtpSender } from './otp-sender';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { OTP_MESSAGES, OtpService } from './otp.service';
 
 export const BCRYPT_ROUNDS = 12;
 export const PHONE_TAKEN_MESSAGE = 'Ce numéro est déjà associé à un compte. Connectez-vous.';
+export const ALREADY_VERIFIED_MESSAGE = 'Ce numéro est déjà vérifié. Connectez-vous.';
+export const RESEND_MESSAGE = 'Si ce numéro attend une vérification, un nouveau code vient d’être envoyé.';
 
 export interface RegisterResult {
   message: string;
@@ -15,19 +20,30 @@ export interface RegisterResult {
   telephoneMasque: string;
 }
 
+export interface SessionResult {
+  accessToken: string;
+  user: { id: string; prenom: string; nom: string; ville: string; role: Role };
+}
+
+export interface JwtPayload {
+  sub: string;
+  role: Role;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
     private readonly users: UsersService,
-    private readonly otp: OtpSender,
+    private readonly otp: OtpService,
+    private readonly jwt: JwtService,
   ) {}
 
   /**
-   * Inscription d'un vendeur (US-01).
-   * - le numéro est normalisé sur 9 chiffres et sert d'identifiant ;
-   * - un numéro déjà vérifié (compte actif ou suspendu) → 409 ;
-   * - un compte jamais vérifié est mis à jour avec les nouvelles infos et reçoit un nouveau code ;
-   * - le compte reste EN_ATTENTE_OTP jusqu'à la vérification par SMS (US-02).
+   * US-01 — Inscription d'un vendeur.
+   * - numéro normalisé sur 9 chiffres = identifiant ;
+   * - numéro déjà vérifié (actif ou suspendu) → 409 ;
+   * - compte jamais vérifié → mis à jour et nouveau code envoyé ;
+   * - le compte reste EN_ATTENTE_OTP jusqu'à la vérification (US-02).
    */
   async register(dto: RegisterDto): Promise<RegisterResult> {
     const telephone = normalizePhone(dto.telephone)!;
@@ -54,9 +70,38 @@ export class AuthService {
     await this.otp.send(telephone);
 
     return {
-      message: `Compte créé. Un code de vérification va être envoyé au ${maskPhone(telephone)}.`,
+      message: `Compte créé. Un code de vérification a été envoyé au ${maskPhone(telephone)}.`,
       telephone,
       telephoneMasque: maskPhone(telephone),
+    };
+  }
+
+  /** US-02 — Vérification du code reçu par SMS : active le compte et ouvre une session (JWT 24 h). */
+  async verifyOtp(dto: VerifyOtpDto): Promise<SessionResult> {
+    const telephone = normalizePhone(dto.telephone)!;
+    const user = await this.users.findByPhone(telephone);
+    // Numéro inconnu : même réponse qu'un code expiré, pour ne pas révéler quels numéros sont inscrits.
+    if (!user) throw new BadRequestException(OTP_MESSAGES.expire);
+    if (user.statut !== UserStatut.EN_ATTENTE_OTP) throw new ConflictException(ALREADY_VERIFIED_MESSAGE);
+
+    await this.otp.verify(telephone, dto.code);
+    await this.users.updateStatut(user.id, UserStatut.ACTIF);
+    return this.session({ ...user, statut: UserStatut.ACTIF });
+  }
+
+  /** US-02 — Nouveau code (l'ancien est invalidé). Réponse identique que le numéro soit inscrit ou non. */
+  async resendOtp(telephoneInput: string): Promise<{ message: string; telephoneMasque: string }> {
+    const telephone = normalizePhone(telephoneInput)!;
+    const user = await this.users.findByPhone(telephone);
+    if (user?.statut === UserStatut.EN_ATTENTE_OTP) await this.otp.send(telephone, true);
+    return { message: RESEND_MESSAGE, telephoneMasque: maskPhone(telephone) };
+  }
+
+  private session(user: User): SessionResult {
+    const payload: JwtPayload = { sub: user.id, role: user.role };
+    return {
+      accessToken: this.jwt.sign(payload),
+      user: { id: user.id, prenom: user.prenom, nom: user.nom, ville: user.ville, role: user.role },
     };
   }
 }

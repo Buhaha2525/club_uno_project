@@ -9,7 +9,7 @@ Application qui met en relation acheteurs et vendeurs de matériel informatique 
 
 ## Démarrer en local
 
-Prérequis : Node.js 20+ et Docker.
+Prérequis : Node.js 22.12+ (voir `.nvmrc`) et Docker.
 
 ```bash
 cp .env.example .env
@@ -21,15 +21,34 @@ npm run dev:api                  # http://localhost:3000
 npm run dev:web                  # http://localhost:5173  → /inscription
 ```
 
-## Tests
+En développement, `SMS_PROVIDER=console` : le SMS et son code s'affichent dans le terminal de l'API.
+
+## Tests et qualité
 
 ```bash
-npm test            # tests unitaires API (Jest) + site (Vitest)
-npm run test:e2e    # tests de bout en bout de l'API sur la base secondtech_test
-npm run lint        # vérification TypeScript
+npm run lint            # Prettier + ESLint (0 avertissement) + TypeScript
+npm test                # tests unitaires API (Jest) + site (Vitest)
+npm run test:coverage   # idem avec seuils de couverture (échec si en dessous)
+npm run test:e2e        # tests de bout en bout de l'API sur PostgreSQL (base secondtech_test)
+npm run format          # corrige le formatage
 ```
 
-La CI GitHub Actions (`.github/workflows/ci.yml`) lance tout cela à chaque Pull Request.
+## Intégration continue
+
+`.github/workflows/ci.yml` s'exécute à chaque Pull Request et à chaque push sur `main` / `develop` :
+
+| Job | Contrôles |
+|---|---|
+| Lint, format, types | Prettier, ESLint sans avertissement, TypeScript API + site |
+| Tests unitaires | Jest et Vitest sur Node 22 **et** 24, seuils de couverture, rapports téléchargeables |
+| Bout en bout | PostgreSQL 16 réel, migrations up → down → up, tests e2e de l'API |
+| Build | build de production + vérification que l'API refuse de démarrer avec une configuration de production incomplète |
+| Sécurité | `npm audit` des dépendances de production, recherche de secrets (gitleaks) |
+| **CI OK** | réussit seulement si tous les jobs ont réussi |
+
+**À faire une fois sur GitHub** (Settings → Branches → Add rule pour `main`) : cocher « Require a pull request before merging » et « Require status checks to pass », puis sélectionner le contrôle **CI OK**.
+
+Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de dépendances, regroupées par famille.
 
 ## Fonctionnalités livrées
 
@@ -41,6 +60,16 @@ La CI GitHub Actions (`.github/workflows/ci.yml`) lance tout cela à chaque Pull
 - Compte créé au statut `EN_ATTENTE_OTP` ; l'envoi du code passe par `OtpSender` (implémentation réelle : US-02).
 - Erreurs renvoyées champ par champ, en français : `{ "message": "...", "errors": { "telephone": "..." } }`.
 - Page `/inscription` mobile avec validation immédiate sous chaque champ.
+
+### US-02 — Vérification du numéro par SMS
+- Code à 6 chiffres (`crypto.randomInt`), stocké haché (bcrypt), valable 5 minutes, à usage unique.
+- `POST /auth/verify-otp` : 5 essais maximum (« Code incorrect — 4 essais restants »…), puis compte `ACTIF` + JWT 24 h.
+- `POST /auth/resend-otp` : nouveau code, l'ancien est invalidé ; 45 s minimum entre deux renvois.
+- 5 codes maximum par numéro et par heure (429) ; limites par adresse IP sur `/auth/*`.
+- Fournisseurs SMS : `console` (dev), `twilio`, `infobip`, `orange` via `SMS_PROVIDER`. Si l'envoi échoue : 503 et code invalidé.
+- La réponse de renvoi est identique que le numéro soit inscrit ou non (pas de fuite d'information).
+- En production, l'API refuse de démarrer sans `JWT_SECRET` solide ni vrai fournisseur SMS.
+- Page `/verification` : 6 cases, passage automatique, collage et remplissage automatique Android, validation automatique, compte à rebours de 45 s.
 
 ## Conventions
 

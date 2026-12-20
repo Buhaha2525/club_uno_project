@@ -1,25 +1,149 @@
 name: CI
+
 on:
   pull_request:
   push:
     branches: [main, develop]
+  workflow_dispatch:
+
+# Une seule exécution par branche : un nouveau push annule l'exécution en cours.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 22
+  # Les avertissements de dépréciation de Node ne doivent pas polluer les journaux.
+  NODE_OPTIONS: --no-deprecation
+
 jobs:
-  build-test:
+  lint:
+    name: Lint, format, types
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - name: Formatage (Prettier)
+        run: npm run format:check
+      - name: ESLint (0 avertissement toléré)
+        run: npx eslint . --max-warnings=0
+      - name: TypeScript (API + site)
+        run: npm run typecheck
+
+  unit:
+    name: Tests unitaires (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Versions maintenues de Node (Node 20 n'est plus supporté par Vitest 5 / jsdom 31).
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ matrix.node }}', cache: npm }
+      - run: npm ci
+      - name: API — Jest avec seuils de couverture
+        run: npm run test:coverage -w apps/api
+      - name: Site — Vitest avec seuils de couverture
+        run: npm run test:coverage -w apps/web
+      - name: Rapports de couverture
+        if: always() && matrix.node == 24
+        uses: actions/upload-artifact@v7
+        with:
+          name: couverture
+          path: |
+            apps/api/coverage
+            apps/web/coverage
+          retention-days: 14
+
+  e2e:
+    name: Tests de bout en bout (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16-alpine
-        env: { POSTGRES_DB: secondtech_test, POSTGRES_USER: secondtech, POSTGRES_PASSWORD: secondtech }
-        ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+        env:
+          POSTGRES_USER: secondtech
+          POSTGRES_PASSWORD: secondtech
+          POSTGRES_DB: secondtech
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U secondtech"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
+      DATABASE_URL: postgres://secondtech:secondtech@localhost:5432/secondtech
       DATABASE_URL_TEST: postgres://secondtech:secondtech@localhost:5432/secondtech_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
-      - run: npm run lint
+      - name: Base de test
+        run: PGPASSWORD=secondtech psql -h localhost -U secondtech -d secondtech -c "CREATE DATABASE secondtech_test"
+      - name: Migrations réversibles (up → down → down → up)
+        run: npm run migration:check -w apps/api
+      - name: Tests e2e
+        run: npm run test:e2e
+
+  build:
+    name: Build de production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
       - run: npm run build
-      - run: npm test
-      - run: npm run test:e2e
+      - name: L'API démarre et refuse une configuration de production incomplète
+        run: |
+          set +e
+          NODE_ENV=production node apps/api/dist/main.js > out.log 2>&1
+          code=$?
+          cat out.log
+          test $code -ne 0 && grep -q "Configuration invalide" out.log
+
+  security:
+    name: Sécurité des dépendances
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks lit la liste des commits de la Pull Request
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # gitleaks analyse tout l'historique de la Pull Request
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - name: Audit des dépendances de production (bloque sur « high » et « critical »)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Recherche de secrets dans le code
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Pas de commentaire automatique sur la PR : le job a seulement des droits de lecture.
+          GITLEAKS_ENABLE_COMMENTS: false
+
+  # Un seul contrôle à rendre obligatoire dans la protection de branche GitHub.
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [lint, unit, e2e, build, security]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tous les jobs doivent réussir
+        run: |
+          echo '${{ toJSON(needs) }}'
+          test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"
