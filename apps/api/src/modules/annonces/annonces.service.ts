@@ -11,10 +11,11 @@ import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { AnnonceStatut } from '../../common/enums';
 import { CategoriesService } from '../categories/categories.service';
 import { PHOTO_STORAGE, PhotoStorage } from '../uploads/photo-storage';
-import { thumb } from './annonce.mapper';
+import { CardRow, thumb, toCard } from './annonce.mapper';
 import { Annonce } from './annonce.entity';
 import { CreateAnnonceDto, phone9 } from './dto/create-annonce.dto';
-import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto } from './dto/annonce-response.dto';
+import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto, PageAnnoncesDto } from './dto/annonce-response.dto';
+import { QueryAnnoncesDto } from './dto/query-annonces.dto';
 import { PhotoInputDto } from './dto/photo-input.dto';
 import { UpdateAnnonceDto } from './dto/update-annonce.dto';
 import { Photo } from './photo.entity';
@@ -112,6 +113,43 @@ export class AnnoncesService {
       [vendeurId],
     );
     return rows.map((r) => ({ ...r, thumb: thumb(r.photo), nbPhotos: Number(r.nbPhotos) }));
+  }
+
+  /**
+   * GET /annonces : catalogue public. Seules les annonces ACTIVE d'un vendeur ACTIF (un compte suspendu
+   * masque ses annonces), plus récentes d'abord. Jamais le téléphone.
+   */
+  async search(query: QueryAnnoncesDto): Promise<PageAnnoncesDto> {
+    const { page = 1, limit = 20 } = query;
+    const where = [`a.statut = 'ACTIVE'`, `u.statut = 'ACTIF'`];
+    const params: unknown[] = [];
+    if (query.categorie) {
+      params.push(query.categorie);
+      where.push(`c.slug = $${params.length}`);
+    }
+    if (query.q) {
+      // Contient le mot-clé, sans majuscules ni accents (index idx_annonces_recherche). Fautes de frappe : US-12.
+      params.push(`%${query.q.toLowerCase().replace(/[\\%_]/g, (ch: string) => `\\${ch}`)}%`);
+      where.push(
+        `immutable_unaccent(lower(a.titre || ' ' || a.description)) LIKE immutable_unaccent($${params.length})`,
+      );
+    }
+    const from = `FROM annonces a
+        JOIN users u ON u.id = a.vendeur_id
+        JOIN categories c ON c.id = a.categorie_id
+       WHERE ${where.join(' AND ')}`;
+
+    const [{ total }] = await this.db.query(`SELECT count(*)::int AS total ${from}`, params);
+    const rows: CardRow[] = await this.db.query(
+      `SELECT a.id, a.slug, a.titre, a.prix, a.etat, a.ville,
+              COALESCE(a.publiee_le, a.created_at) AS "publieeLe",
+              (SELECT p.url FROM photos p WHERE p.annonce_id = a.id AND p.principale LIMIT 1) AS photo
+         ${from}
+       ORDER BY a.publiee_le DESC NULLS LAST, a.created_at DESC, a.id DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, (page - 1) * limit],
+    );
+    return { items: rows.map(toCard), page, limit, total, hasMore: page * limit < total };
   }
 
   /** GET /vendeur/annonces/:id : détail complet, pour le propriétaire uniquement. */

@@ -1,4 +1,15 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -12,7 +23,8 @@ import {
 import { AuthUser } from '../../common/auth/auth-user';
 import { Auth, CurrentUser } from '../../common/auth/decorators';
 import { ANNONCE_MESSAGES, AnnonceCreee, AnnoncesService, MonAnnonce } from './annonces.service';
-import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto } from './dto/annonce-response.dto';
+import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto, PageAnnoncesDto } from './dto/annonce-response.dto';
+import { QueryAnnoncesDto } from './dto/query-annonces.dto';
 import { CreateAnnonceDto } from './dto/create-annonce.dto';
 import { UpdateAnnonceDto } from './dto/update-annonce.dto';
 
@@ -26,6 +38,19 @@ const annonceId = new ParseUUIDPipe({
 @Controller()
 export class AnnoncesController {
   constructor(private readonly annonces: AnnoncesService) {}
+
+  /**
+   * Catalogue public, sans compte (US-10) : annonces en ligne, plus récentes d'abord, 20 par page (48 max).
+   * Réponse légère pour la grille, sans numéro de téléphone.
+   */
+  @Get('annonces')
+  // Mis en cache une minute par le navigateur et les proxys : accueil rapide en 3G.
+  @Header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
+  @ApiOkResponse({ type: PageAnnoncesDto })
+  @ApiBadRequestResponse({ description: 'Paramètre invalide (page, limit > 48…)' })
+  search(@Query() query: QueryAnnoncesDto): Promise<PageAnnoncesDto> {
+    return this.annonces.search(query);
+  }
 
   /**
    * Crée une annonce, au statut « En attente » de modération (jamais publiée sans validation).

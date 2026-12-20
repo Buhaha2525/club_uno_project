@@ -5,8 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#1A6B4A" />
     <title>SecondTech Sn — Matériel informatique neuf et d'occasion au Sénégal</title>
+    <link rel="preconnect" href="__API_URL__" crossorigin />
+    <link rel="preconnect" href="https://res.cloudinary.com" />
+    <script>
+      // Accueil (US-10) : la première page d'annonces se télécharge pendant que le JavaScript arrive.
+      // Même adresse que fetchCatalogue({}) dans src/lib/catalogue.ts : la réponse est réutilisée.
+      if (location.pathname === '/' && !location.search) {
+        var l = document.createElement('link');
+        l.rel = 'preload';
+        l.as = 'fetch';
+        l.crossOrigin = 'anonymous';
+        l.href = '__API_URL__/annonces?page=1&limit=20';
+        document.head.appendChild(l);
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Polices chargées sans bloquer l'affichage (US-10 : accueil < 3 s en 3G/4G) ; police système en attendant -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Poppins:wght@600&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Poppins:wght@600&display=swap" /></noscript>
+    <meta name="description" content="Achetez et vendez du matériel informatique neuf et d'occasion au Sénégal : ordinateurs, téléphones, imprimantes, accessoires." />
   </head>
   <body>
     <div id="root"></div>

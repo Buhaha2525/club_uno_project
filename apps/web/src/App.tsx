@@ -1,29 +1,79 @@
+import { lazy, ReactNode, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext';
 import { RequireAuth } from './auth/RequireAuth';
-import { DepotPage } from './pages/DepotPage';
-import { LoginPage } from './pages/LoginPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
-import { PublishPage } from './pages/PublishPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { SpacePage } from './pages/SpacePage';
-import { VendeurPage } from './pages/VendeurPage';
-import { VerifyOtpPage } from './pages/VerifyOtpPage';
+import { CataloguePage } from './pages/CataloguePage';
+
+// L'accueil (catalogue) est dans le paquet principal ; les autres écrans se chargent à la demande :
+// premier affichage plus rapide en 3G/4G (US-10).
+const DepotPage = lazy(() => import('./pages/DepotPage').then((m) => ({ default: m.DepotPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const PlaceholderPage = lazy(() => import('./pages/PlaceholderPage').then((m) => ({ default: m.PlaceholderPage })));
+const PublishPage = lazy(() => import('./pages/PublishPage').then((m) => ({ default: m.PublishPage })));
+const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
+const SpacePage = lazy(() => import('./pages/SpacePage').then((m) => ({ default: m.SpacePage })));
+const VendeurPage = lazy(() => import('./pages/VendeurPage').then((m) => ({ default: m.VendeurPage })));
+const VerifyOtpPage = lazy(() => import('./pages/VerifyOtpPage').then((m) => ({ default: m.VerifyOtpPage })));
+
+const Loading = () => (
+  <p className="page hint" role="status">
+    Chargement…
+  </p>
+);
+const L = ({ children }: { children: ReactNode }) => <Suspense fallback={<Loading />}>{children}</Suspense>;
 
 export function App() {
   return (
     <AuthProvider>
       <Routes>
-        <Route path="/" element={<PlaceholderPage titre="Catalogue" carte="US-10" />} />
-        <Route path="/deposer" element={<DepotPage />} />
-        <Route path="/inscription" element={<RegisterPage />} />
-        <Route path="/verification" element={<VerifyOtpPage />} />
-        <Route path="/connexion" element={<LoginPage />} />
+        <Route path="/" element={<CataloguePage />} />
+        <Route
+          path="/annonces/:slug"
+          element={
+            <L>
+              <PlaceholderPage titre="Fiche produit" carte="US-14" />
+            </L>
+          }
+        />
+        <Route
+          path="/deposer"
+          element={
+            <L>
+              <DepotPage />
+            </L>
+          }
+        />
+        <Route
+          path="/inscription"
+          element={
+            <L>
+              <RegisterPage />
+            </L>
+          }
+        />
+        <Route
+          path="/verification"
+          element={
+            <L>
+              <VerifyOtpPage />
+            </L>
+          }
+        />
+        <Route
+          path="/connexion"
+          element={
+            <L>
+              <LoginPage />
+            </L>
+          }
+        />
         <Route
           path="/publication"
           element={
             <RequireAuth>
-              <PublishPage />
+              <L>
+                <PublishPage />
+              </L>
             </RequireAuth>
           }
         />
@@ -31,7 +81,9 @@ export function App() {
           path="/vendeur/*"
           element={
             <RequireAuth>
-              <VendeurPage />
+              <L>
+                <VendeurPage />
+              </L>
             </RequireAuth>
           }
         />
@@ -39,7 +91,9 @@ export function App() {
           path="/admin/*"
           element={
             <RequireAuth role="ADMIN">
-              <SpacePage titre="Back-office" carte="US-24" />
+              <L>
+                <SpacePage titre="Back-office" carte="US-24" />
+              </L>
             </RequireAuth>
           }
         />

@@ -71,3 +71,27 @@ export class AnnonceDetailDto {
   /** Dans l'ordre d'affichage */
   photos!: PhotoDetailDto[];
 }
+
+/** Carte du catalogue : réponse légère, jamais de numéro de téléphone (US-10). */
+export class AnnonceCardDto {
+  id!: string;
+  slug!: string;
+  titre!: string;
+  prix!: number;
+  etat!: EtatProduit;
+  ville!: string;
+  /** Vignette 4:3 de la photo principale (WEBP/AVIF automatique chez Cloudinary) */
+  thumb!: string | null;
+  /** Date de mise en ligne (validation) */
+  publieeLe!: Date;
+}
+
+export class PageAnnoncesDto {
+  items!: AnnonceCardDto[];
+  page!: number;
+  limit!: number;
+  /** Nombre total d'annonces correspondantes */
+  total!: number;
+  /** Il reste des annonces après cette page */
+  hasMore!: boolean;
+}

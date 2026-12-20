@@ -208,6 +208,14 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
   - erreurs : 403 autre vendeur, 404 inconnue, 409 annonce vendue, 400 corps vide ou champ invalide. `statut` ne fait pas partie des champs modifiables.
 - Documentation Swagger (`/docs`) : schémas des requêtes et réponses, et codes d'erreur de chaque route.
 
+### US-10 — Catalogue public sans compte
+
+- `GET /annonces` (public) : seules les annonces **actives** d'un vendeur **actif** (un compte suspendu masque ses annonces), plus récentes d'abord, 20 par page (48 maximum). Réponse légère pour la grille : id, slug, titre, prix, état, ville, vignette 4:3, date. Jamais le téléphone. Mise en cache 1 min (`Cache-Control`).
+- Paramètres `categorie` (slug) et `q` (mot-clé, sans majuscules ni accents) : base pour les filtres (US-11) et la recherche tolérante aux fautes (US-12).
+- Accueil `/` : barre verte avec « Déposer une annonce » toujours visible, recherche, catégories défilantes, grille (2 colonnes sur mobile, jusqu'à 5 sur ordinateur), « Charger plus d'annonces ». Les filtres sont dans l'adresse (`/?categorie=…&q=…`).
+- Vitesse : les autres écrans se chargent à la demande, polices non bloquantes, première page d'annonces préchargée pendant le chargement du JavaScript (`index.html`), images `loading="lazy"` sauf les 4 premières. Mesuré en « Slow 4G » (profil Chrome) : annonces affichées en 1,7 s, plus grande image en 2,6 s.
+- En développement, pour voir des annonces sans attendre la modération (US-20) : `UPDATE annonces SET statut = 'ACTIVE', publiee_le = now() WHERE id = '…';`
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).
