@@ -1,4 +1,9 @@
+import { clearSession, readSession } from '../lib/session';
+
 const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
+/** Émis quand l'API refuse le jeton (expiré, invalide) : AuthProvider déconnecte et renvoie vers /connexion. */
+export const SESSION_EXPIRED_EVENT = 'secondtech:session-expiree';
 
 export class ApiError extends Error {
   constructor(
@@ -9,11 +14,16 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+  get code(): string | undefined {
+    return typeof this.body.code === 'string' ? this.body.code : undefined;
+  }
 }
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.json !== undefined) headers.set('Content-Type', 'application/json');
+  const token = readSession()?.accessToken;
+  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -27,6 +37,11 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const message = typeof body.message === 'string' ? body.message : 'Une erreur est survenue. Réessayez.';
+    // 401 sur une route protégée alors qu'on envoyait un jeton : la session n'est plus valable.
+    if (res.status === 401 && token && body.code !== 'BAD_CREDENTIALS') {
+      clearSession();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
     throw new ApiError(res.status, message, body.errors ?? {}, body);
   }
   return body as T;

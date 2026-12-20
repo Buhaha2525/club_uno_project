@@ -6,6 +6,7 @@ import { CLOCK } from '../src/common/clock';
 import { buildValidationPipe } from '../src/common/validation.pipe';
 import { ConfigModule } from '../src/config/config.module';
 import { databaseOptions } from '../src/config/database';
+import { AdminModule } from '../src/modules/admin/admin.module';
 import { AuthModule } from '../src/modules/auth/auth.module';
 import { NotificationsModule } from '../src/modules/notifications/notifications.module';
 import { SmsService } from '../src/modules/notifications/sms.service';
@@ -52,10 +53,17 @@ export async function resetSchema() {
 export async function createTestApp() {
   process.env.AUTH_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.RESEND_RATE_LIMIT_PER_MINUTE ??= '10000';
+  process.env.LOGIN_RATE_LIMIT_PER_MINUTE ??= '10000';
   const sms = new FakeSms();
   const clock = new FakeClock();
   const moduleRef = await Test.createTestingModule({
-    imports: [ConfigModule, TypeOrmModule.forRoot(databaseOptions(TEST_DB_URL)), NotificationsModule, AuthModule],
+    imports: [
+      ConfigModule,
+      TypeOrmModule.forRoot(databaseOptions(TEST_DB_URL)),
+      NotificationsModule,
+      AuthModule,
+      AdminModule,
+    ],
   })
     .overrideProvider(SmsService)
     .useValue(sms)
