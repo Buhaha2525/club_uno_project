@@ -2,8 +2,10 @@ import { Controller, Get } from '@nestjs/common';
 import { Auth } from '../../common/auth/decorators';
 import { Role } from '../../common/enums';
 import { UsersService } from '../users/users.service';
+import { ApiTags } from '@nestjs/swagger';
 
 /** Back-office — toutes les routes sont réservées aux administrateurs. */
+@ApiTags('Administration')
 @Controller('admin')
 @Auth(Role.ADMIN)
 export class AdminController {

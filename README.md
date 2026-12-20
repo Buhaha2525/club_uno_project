@@ -9,23 +9,60 @@ Application qui met en relation acheteurs et vendeurs de matériel informatique 
 
 ## Démarrer en local
 
-Prérequis : Node.js 22.12+ (voir `.nvmrc`) et Docker.
+Prérequis : [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows / Mac) ou Docker Engine (Linux), et Node.js 22.12+ (voir `.nvmrc`) pour le mode développement.
+
+### Option A — tout-en-un avec Docker (le plus simple)
 
 ```bash
 cp .env.example .env
-docker compose up -d db          # PostgreSQL (bases secondtech + secondtech_test)
+docker compose up --build        # base + API + site ; Ctrl+C pour arrêter
+```
+
+| Adresse                          | Contenu                                    |
+| -------------------------------- | ------------------------------------------ |
+| http://localhost:5173            | Site (catalogue, `/deposer`, `/connexion`) |
+| http://localhost:3000/docs       | Documentation Swagger de l'API             |
+| http://localhost:3000/categories | Les 9 catégories                           |
+| http://localhost:3000/health     | État de l'API et de la base                |
+
+Au démarrage, le conteneur de l'API applique les migrations puis le seed (9 catégories + admin `770000000` / `admin-local-secondtech`, modifiables dans `.env`). Les codes SMS s'affichent dans les journaux : `docker compose logs -f api`.
+Ce mode sert à **essayer** la plateforme : après une modification du code, relancer `docker compose up --build`.
+
+### Option B — développement (rechargement automatique)
+
+```bash
+cp .env.example .env
+docker compose up -d db          # PostgreSQL 16 seul (bases secondtech + secondtech_test)
 npm install
-export $(grep -v '^#' .env | xargs)   # charge les variables (ou utilisez direnv)
+set -a; source .env; set +a      # charge les variables dans le terminal (ou utilisez direnv)
 npm run db:migrate               # crée les tables
 npm run db:seed                  # 9 catégories + compte admin (ADMIN_PHONE / ADMIN_PASSWORD)
-npm run dev:api                  # http://localhost:3000
-npm run dev:web                  # http://localhost:5173  → /inscription
+npm run dev:api                  # http://localhost:3000 (Swagger : /docs)
+npm run dev:web                  # http://localhost:5173
 ```
 
 En développement, `SMS_PROVIDER=console` : le SMS et son code s'affichent dans le terminal de l'API.
+Chaque variable est expliquée dans `.env.example`.
 
 `npm run db:seed` peut être relancé sans risque : les catégories sont mises à jour (jamais dupliquées) et le compte admin n'est créé que s'il n'existe pas.
-En production (sans ts-node) : `npm run seed:prod -w apps/api` après `npm run build`.
+En production (sans ts-node), après `npm run build` : `npm run migration:prod -w apps/api` puis `npm run seed:prod -w apps/api`.
+
+### Problèmes fréquents
+
+| Symptôme                                                            | Solution                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Cannot connect to the Docker daemon` / `docker: command not found` | Docker Desktop n'est pas lancé : l'ouvrir et attendre « Engine running ». Sous Linux : `sudo systemctl start docker`.                                                                                                          |
+| `port is already allocated` / `address already in use` sur 5432     | Un PostgreSQL tourne déjà sur le PC. L'arrêter (Mac : `brew services stop postgresql`, Windows : service « postgresql » dans services.msc) ou changer de port : `DB_PORT=5433` dans `.env` **et** `:5433` dans `DATABASE_URL`. |
+| Même erreur sur 3000 ou 5173                                        | `npm run dev:api` / `dev:web` tourne déjà, ou un autre projet. Arrêter l'autre programme ou changer `API_PORT` / `WEB_PORT` dans `.env`.                                                                                       |
+| `ECONNREFUSED 127.0.0.1:5432` au lancement de l'API ou des tests    | La base n'est pas démarrée : `docker compose up -d db`, puis vérifier `docker compose ps` (état `healthy`).                                                                                                                    |
+| `password authentication failed for user "secondtech"`              | Le volume a été créé avec d'autres identifiants. Repartir de zéro : `docker compose down -v` (**efface les données locales**) puis `docker compose up -d db`.                                                                  |
+| `database "secondtech_test" does not exist` (tests e2e)             | Le volume date d'avant le script d'initialisation : `docker compose exec db createdb -U secondtech secondtech_test`.                                                                                                           |
+| Le site affiche « Connexion impossible »                            | L'API n'est pas lancée, ou `VITE_API_URL` ne pointe pas vers elle. Après modification de `VITE_API_URL`, relancer `npm run dev:web` (ou `docker compose up --build`).                                                          |
+| Erreur CORS dans la console du navigateur                           | Ajouter l'adresse du site à `CORS_ORIGIN` (séparées par des virgules) puis relancer l'API.                                                                                                                                     |
+| `relation "categories" does not exist`                              | Les migrations n'ont pas été appliquées : `npm run db:migrate`.                                                                                                                                                                |
+| `Configuration invalide` au démarrage de l'API                      | Le message liste les variables manquantes (ex. `JWT_SECRET` en production, identifiants SMS) : compléter `.env`.                                                                                                               |
+| Build Docker très lent ou « no space left on device »               | Libérer de la place : `docker system prune` (supprime les images et conteneurs inutilisés).                                                                                                                                    |
+| Mac M1/M2 : avertissement `platform (linux/amd64) does not match`   | Sans conséquence : les images utilisées existent en arm64. Sinon, mettre à jour Docker Desktop.                                                                                                                                |
 
 Promouvoir un compte existant administrateur, ou réinitialiser le mot de passe de l'admin :
 
@@ -110,6 +147,12 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Photos (`components/PhotoManager.tsx`) : JPEG/PNG/WEBP, 5 Mo max, 6 max, grille 3 colonnes, photo principale. La compression et l'envoi Cloudinary viennent avec US-07.
 - Brouillon sauvegardé automatiquement dans IndexedDB (`lib/draft.ts`, photos comprises) : onglet fermé ou page rechargée → « Brouillon retrouvé ✓ ».
 - « Publier mon annonce » sans compte → `/inscription` avec le bandeau « Votre annonce … est enregistrée ✓ » ; le brouillon est marqué `aPublier` pour US-06.
+
+### T-02 — Docker Compose local
+
+- `docker-compose.yml` : `db` (PostgreSQL 16), `api` (image `apps/api/Dockerfile`, migrations + seed au démarrage via `RUN_MIGRATIONS` / `RUN_SEED`), `web` (build Vite servi par Nginx, `apps/web/nginx.conf`). Ports modifiables : `DB_PORT`, `API_PORT`, `WEB_PORT`.
+- Swagger sur `/docs` (activé hors production, `SWAGGER_ENABLED` pour forcer) ; `GET /health` vérifie l'API et la base (healthcheck Docker).
+- La CI construit les images, lance `docker compose up --build` et vérifie `/health`, `/docs`, les 9 catégories et le site.
 
 ## Conventions
 

@@ -1,3 +1,4 @@
+import { ApiBearerAuth } from '@nestjs/swagger';
 import { applyDecorators, createParamDecorator, ExecutionContext, UseGuards } from '@nestjs/common';
 import { Role } from '../enums';
 import { AuthUser } from './auth-user';
@@ -9,7 +10,8 @@ import { Roles, RolesGuard } from './roles.guard';
  *   @Auth()             → tout utilisateur connecté
  *   @Auth(Role.ADMIN)   → administrateurs uniquement
  */
-export const Auth = (...roles: Role[]) => applyDecorators(Roles(...roles), UseGuards(JwtAuthGuard, RolesGuard));
+export const Auth = (...roles: Role[]) =>
+  applyDecorators(ApiBearerAuth(), Roles(...roles), UseGuards(JwtAuthGuard, RolesGuard));
 
 /** Utilisateur connecté (injecté par JwtAuthGuard). */
 export const CurrentUser = createParamDecorator(

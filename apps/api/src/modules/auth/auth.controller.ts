@@ -6,8 +6,10 @@ import { AuthService, MeResult, RegisterResult, SessionResult } from './auth.ser
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResendOtpDto, VerifyOtpDto } from './dto/verify-otp.dto';
+import { ApiTags } from '@nestjs/swagger';
 
 /** Limite par adresse IP (AUTH_RATE_LIMIT_PER_MINUTE), en plus des limites par numéro du service OTP. */
+@ApiTags('Authentification')
 @Controller('auth')
 @UseGuards(ThrottlerGuard)
 export class AuthController {
