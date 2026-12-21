@@ -1,7 +1,52 @@
 import { Transform, Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  registerDecorator,
+  ValidationArguments,
+} from 'class-validator';
+import { VILLES } from '../../auth/villes';
 
-export const CATALOGUE = { limitDefaut: 20, limitMax: 48 } as const;
+export const CATALOGUE = { limitDefaut: 20, limitMax: 48, prixMax: 100_000_000 } as const;
+
+/** Filtre d'état (US-11) : « occasion » = tous les états sauf Neuf. */
+export const ETATS_FILTRE = ['neuf', 'occasion'] as const;
+export type EtatFiltre = (typeof ETATS_FILTRE)[number];
+
+/** Le prix maximum ne peut pas être inférieur au prix minimum. */
+function AuMoins(champ: string, message: string) {
+  return (target: object, propertyName: string) =>
+    registerDecorator({
+      name: 'auMoins',
+      target: target.constructor,
+      propertyName,
+      options: { message },
+      validator: {
+        validate: (value: unknown, args: ValidationArguments) => {
+          const min = (args.object as Record<string, unknown>)[champ];
+          return typeof value !== 'number' || typeof min !== 'number' || value >= min;
+        },
+      },
+    });
+}
+
+const prix = (message: string) => [
+  IsOptional(),
+  Type(() => Number),
+  IsInt({ message }),
+  Min(0, { message }),
+  Max(CATALOGUE.prixMax, { message }),
+];
+
+function applyAll(decorators: PropertyDecorator[]): PropertyDecorator {
+  return (target, key) => decorators.forEach((d) => d(target, key));
+}
 
 const trimOrUndefined = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() || undefined : value;
@@ -33,6 +78,27 @@ export class QueryAnnoncesDto {
   @Matches(/^[a-z0-9]+(-[a-z0-9]+)*$/, { message: 'Catégorie invalide' })
   @MaxLength(80, { message: 'Catégorie invalide' })
   categorie?: string;
+
+  /** neuf, ou occasion (tous les états sauf Neuf) */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() || undefined : value))
+  @IsIn(ETATS_FILTRE, { message: 'État : neuf ou occasion' })
+  etat?: EtatFiltre;
+
+  /** Prix minimum en FCFA (inclus) */
+  @applyAll(prix('Prix minimum invalide'))
+  prixMin?: number;
+
+  /** Prix maximum en FCFA (inclus) */
+  @applyAll(prix('Prix maximum invalide'))
+  @AuMoins('prixMin', 'Le prix maximum doit être supérieur ou égal au prix minimum')
+  prixMax?: number;
+
+  /** Ville de l'annonce, dans la liste des villes du Sénégal */
+  @IsOptional()
+  @Transform(trimOrUndefined)
+  @IsIn(VILLES as readonly string[], { message: 'Choisissez une ville dans la liste' })
+  ville?: string;
 
   /** Mot-clé cherché dans le titre et la description (sans tenir compte des majuscules ni des accents) */
   @IsOptional()

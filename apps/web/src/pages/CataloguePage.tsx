@@ -1,10 +1,12 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { AnnonceCard } from '../components/AnnonceCard';
+import { FiltersSheet } from '../components/FiltersSheet';
 import { Header } from '../components/Header';
 import { useCategories } from '../lib/categories';
 import { AnnonceCard as Card, fetchCatalogue } from '../lib/catalogue';
+import { activeChips, countFilters, EMPTY_FILTERS, Filters, filtersToParams, parseFilters } from '../lib/filters';
 
 const NETWORK_ERROR = 'Impossible de charger les annonces. Vérifiez votre connexion.';
 
@@ -14,9 +16,12 @@ const NETWORK_ERROR = 'Impossible de charger les annonces. Vérifiez votre conne
  */
 export function CataloguePage() {
   const [params, setParams] = useSearchParams();
-  const categorie = params.get('categorie') ?? '';
-  const q = params.get('q') ?? '';
+  // Clé stable : on ne recharge que si les filtres changent vraiment.
+  const key = filtersToParams(parseFilters(params)).toString();
+  const filters = useMemo(() => parseFilters(new URLSearchParams(key)), [key]);
+  const { categorie, q } = filters;
   const categories = useCategories();
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const [items, setItems] = useState<Card[]>([]);
   const [page, setPage] = useState(1);
@@ -34,7 +39,7 @@ export function CataloguePage() {
       setLoading(true);
       setError('');
       try {
-        const res = await fetchCatalogue({ page: p, categorie, q });
+        const res = await fetchCatalogue({ page: p, ...filters });
         if (id !== request.current) return;
         setItems((prev) =>
           p === 1 ? res.items : [...prev, ...res.items.filter((a) => !prev.some((b) => b.id === a.id))],
@@ -48,7 +53,7 @@ export function CataloguePage() {
         if (id === request.current) setLoading(false);
       }
     },
-    [categorie, q],
+    [filters],
   );
 
   useEffect(() => {
@@ -56,21 +61,19 @@ export function CataloguePage() {
     void load(1);
   }, [load, q]);
 
-  const update = (next: Record<string, string>) => {
-    const merged = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(next)) {
-      if (v) merged.set(k, v);
-      else merged.delete(k);
-    }
-    setParams(merged);
-  };
+  /** Applique des filtres : ils vont dans l'adresse, la liste se recharge. */
+  const apply = (next: Filters) => setParams(filtersToParams(next));
+  const update = (patch: Partial<Filters>) => apply({ ...filters, ...patch });
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
     update({ q: search.trim() });
     (document.activeElement as HTMLElement | null)?.blur(); // referme le clavier du téléphone
   };
 
-  const filtered = Boolean(categorie || q);
+  const chips = activeChips(filters, (slug) => categories.list.find((c) => c.slug === slug)?.nom);
+  const filtered = chips.length > 0;
+  const nbFiltres = countFilters(filters);
+  const toutEffacer = () => apply(EMPTY_FILTERS);
   const first = page === 1 && loading && !items.length;
 
   return (
@@ -94,13 +97,35 @@ export function CataloguePage() {
           <input
             type="search"
             enterKeyHint="search"
-            placeholder="Rechercher un ordinateur, un téléphone…"
+            placeholder="Rechercher un produit…"
             aria-label="Rechercher une annonce"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             maxLength={100}
           />
         </form>
+        <button
+          type="button"
+          className="filters-btn"
+          onClick={() => setSheetOpen(true)}
+          aria-haspopup="dialog"
+          aria-label={nbFiltres ? `Filtres, ${nbFiltres} actif${nbFiltres > 1 ? 's' : ''}` : 'Filtres'}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="M4 6h16M7 12h10M10 18h4" />
+          </svg>
+          Filtres
+          {nbFiltres > 0 && <span className="filters-count">{nbFiltres}</span>}
+        </button>
       </div>
 
       <nav className="cat-row" aria-label="Catégories">
@@ -134,6 +159,28 @@ export function CataloguePage() {
             </p>
           )}
         </div>
+
+        {chips.length > 0 && (
+          <ul className="active-chips" aria-label="Filtres actifs">
+            {chips.map((c) => (
+              <li key={c.key}>
+                <button
+                  type="button"
+                  className="active-chip"
+                  onClick={() => update(c.clear)}
+                  aria-label={`Retirer le filtre ${c.label}`}
+                >
+                  {c.label} <span aria-hidden="true">×</span>
+                </button>
+              </li>
+            ))}
+            <li>
+              <button type="button" className="link-btn" onClick={toutEffacer}>
+                Tout effacer
+              </button>
+            </li>
+          </ul>
+        )}
 
         {error && !items.length && (
           <div className="alert" role="alert">
@@ -171,8 +218,9 @@ export function CataloguePage() {
             {filtered ? (
               <>
                 <p>Aucune annonce ne correspond à votre recherche.</p>
-                <button type="button" className="btn btn-ghost" onClick={() => setParams(new URLSearchParams())}>
-                  Voir toutes les annonces
+                <p className="hint">Essayez d’élargir la zone ou la fourchette de prix.</p>
+                <button type="button" className="btn btn-ghost" onClick={toutEffacer}>
+                  Réinitialiser les filtres
                 </button>
               </>
             ) : (
@@ -202,6 +250,18 @@ export function CataloguePage() {
           </button>
         )}
       </main>
+
+      {sheetOpen && (
+        <FiltersSheet
+          initial={filters}
+          categories={categories.list}
+          onClose={() => setSheetOpen(false)}
+          onApply={(f) => {
+            setSheetOpen(false);
+            apply(f);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -127,7 +127,8 @@ describe('<CataloguePage />', () => {
     setup('/?q=macbook%20m3');
     expect(await screen.findByText('Aucune annonce ne correspond à votre recherche.')).toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toHaveValue('macbook m3');
-    await user.click(screen.getByRole('button', { name: 'Voir toutes les annonces' }));
+    expect(screen.getByText('Essayez d’élargir la zone ou la fourchette de prix.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Réinitialiser les filtres' }));
     expect(screen.getByTestId('url')).toHaveTextContent(/^\/$/);
     expect(await screen.findByText('Aucune annonce en ligne pour le moment.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Déposer la première annonce' })).toBeInTheDocument();
@@ -153,5 +154,39 @@ describe('<CataloguePage />', () => {
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(await screen.findByText('Annonce 21')).toBeInTheDocument();
+  });
+
+  it('US-11 : lien partagé → mêmes filtres ; chips supprimables, « Tout effacer », panneau des filtres', async () => {
+    annonces = () => respond(200, pageOf(1, 2, 2));
+    const user = userEvent.setup();
+    setup('/?categorie=telephones-et-tablettes&etat=occasion&prixMin=50000&prixMax=150000&ville=Dakar');
+    await screen.findByText('Annonce 1');
+    expect(calls.find((c) => c.includes('/annonces?'))).toMatch(
+      /page=1&limit=20&categorie=telephones-et-tablettes&etat=occasion&prixMin=50000&prixMax=150000&ville=Dakar$/,
+    );
+    expect(screen.getByRole('button', { name: 'Filtres, 4 actifs' })).toBeInTheDocument();
+    const chips = within(screen.getByRole('list', { name: 'Filtres actifs' }));
+    expect(await chips.findByRole('button', { name: 'Retirer le filtre Téléphones et tablettes' })).toBeInTheDocument();
+    expect(chips.getByRole('button', { name: 'Retirer le filtre 50 000 – 150 000 FCFA' })).toBeInTheDocument();
+
+    await user.click(chips.getByRole('button', { name: 'Retirer le filtre Occasion' }));
+    expect(screen.getByTestId('url')).toHaveTextContent(
+      '/?categorie=telephones-et-tablettes&prixMin=50000&prixMax=150000&ville=Dakar',
+    );
+    await user.click(chips.getByRole('button', { name: 'Retirer le filtre 50 000 – 150 000 FCFA' }));
+    expect(screen.getByTestId('url')).toHaveTextContent('/?categorie=telephones-et-tablettes&ville=Dakar');
+
+    await user.click(screen.getByRole('button', { name: /^Filtres/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Filtres' });
+    expect(within(dialog).getByLabelText('Ville ou région')).toHaveValue('Dakar');
+    await user.click(within(dialog).getByRole('radio', { name: 'Neuf' }));
+    await user.click(within(dialog).getByRole('button', { name: /Voir les/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('url')).toHaveTextContent('/?categorie=telephones-et-tablettes&etat=neuf&ville=Dakar');
+
+    await user.click(screen.getByRole('button', { name: 'Tout effacer' }));
+    expect(screen.getByTestId('url')).toHaveTextContent(/^\/$/);
+    expect(screen.queryByRole('list', { name: 'Filtres actifs' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filtres' })).toBeInTheDocument();
   });
 });

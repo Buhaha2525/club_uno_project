@@ -216,6 +216,12 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Vitesse : les autres écrans se chargent à la demande, polices non bloquantes, première page d'annonces préchargée pendant le chargement du JavaScript (`index.html`), images `loading="lazy"` sauf les 4 premières. Mesuré en « Slow 4G » (profil Chrome) : annonces affichées en 1,7 s, plus grande image en 2,6 s.
 - En développement, pour voir des annonces sans attendre la modération (US-20) : `UPDATE annonces SET statut = 'ACTIVE', publiee_le = now() WHERE id = '…';`
 
+### US-11 — Filtres combinables
+
+- `GET /annonces` accepte `categorie` (slug), `etat` (`neuf`, ou `occasion` = tous les états sauf Neuf), `prixMin` et `prixMax` (FCFA, bornes incluses), `ville` (liste des villes du Sénégal). Tous les filtres se combinent en ET, avec le mot-clé `q` ; `total` donne le nombre de résultats. Un prix maximum inférieur au minimum, un état ou une ville inconnus → 400 en français.
+- Accueil : bouton « Filtres » (avec le nombre de filtres actifs) qui ouvre un panneau montant du bas de l'écran : catégorie, état Tous / Neuf / Occasion, prix min / max (clavier numérique), ville. Le bouton « Voir les 4 résultats » compte les annonces pendant qu'on choisit ; « Réinitialiser » vide le panneau. Le panneau se ferme avec Échap, la croix ou un appui à côté, et garde le focus clavier.
+- Filtres actifs en chips au-dessus de la grille (« × » pour en retirer un) + « Tout effacer ». Ils sont dans l'adresse (`/?categorie=…&etat=occasion&prixMin=…&prixMax=…&ville=Dakar`) : un lien partagé par WhatsApp redonne les mêmes résultats ; une valeur inconnue dans un lien est ignorée.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).
