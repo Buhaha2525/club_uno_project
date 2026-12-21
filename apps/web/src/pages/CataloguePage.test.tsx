@@ -79,7 +79,7 @@ describe('<CataloguePage />', () => {
     expect(await screen.findByText('Annonce 1')).toBeInTheDocument();
     expect(screen.getByText('25 annonces')).toBeInTheDocument();
     const first = screen.getByText('Annonce 1').closest('a')!;
-    expect(first).toHaveAttribute('href', '/annonces/annonce-1');
+    expect(first).toHaveAttribute('href', '/annonce/annonce-1-a1');
     expect(within(first).getByText('185 000 FCFA')).toBeInTheDocument();
     expect(within(first).getByText('Neuf')).toBeInTheDocument();
     expect(first.querySelector('.annonce-card-meta')).toHaveTextContent('Dakar · il y a 2 h');

@@ -8,14 +8,21 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
-import { AnnonceStatut } from '../../common/enums';
+import { AuthUser } from '../../common/auth/auth-user';
+import { AnnonceStatut, Role, UserStatut } from '../../common/enums';
 import { CategoriesService } from '../categories/categories.service';
 import { PHOTO_STORAGE, PhotoStorage } from '../uploads/photo-storage';
-import { CardRow, thumb, toCard } from './annonce.mapper';
+import { CardRow, PublicRow, thumb, toCard, toPublicDetail } from './annonce.mapper';
 import { conditionsRecherche, SEUIL_SIMILARITE } from './recherche';
 import { Annonce } from './annonce.entity';
 import { CreateAnnonceDto, phone9 } from './dto/create-annonce.dto';
-import { AnnonceCreeeDto, AnnonceDetailDto, MonAnnonceDto, PageAnnoncesDto } from './dto/annonce-response.dto';
+import {
+  AnnonceCreeeDto,
+  AnnonceDetailDto,
+  AnnoncePubliqueDto,
+  MonAnnonceDto,
+  PageAnnoncesDto,
+} from './dto/annonce-response.dto';
 import { QueryAnnoncesDto, Tri } from './dto/query-annonces.dto';
 import { PhotoInputDto } from './dto/photo-input.dto';
 import { UpdateAnnonceDto } from './dto/update-annonce.dto';
@@ -174,6 +181,35 @@ export class AnnoncesService {
       );
       return { items: rows.map(toCard), page, limit, total, hasMore: page * limit < total };
     });
+  }
+
+  /**
+   * GET /annonces/:id : fiche produit publique (US-14). Visible par tous si l'annonce est ACTIVE ou VENDUE
+   * et que son vendeur est actif ; sinon 404, sauf pour son vendeur ou un admin (aperçu).
+   */
+  async findPublic(id: string, viewer?: AuthUser): Promise<AnnoncePubliqueDto> {
+    const [row]: (PublicRow & { vendeur_id: string; vendeur_statut: UserStatut })[] = await this.db.query(
+      `SELECT a.id, a.slug, a.titre, a.prix, a.negociable, a.etat, a.ville, a.quartier, a.description,
+              a.marque, a.annee_achat, a.couleur, a.reference, a.statut, a.publiee_le, a.vendeur_id,
+              c.nom AS categorie_nom, c.slug AS categorie_slug,
+              u.prenom AS vendeur_prenom, u.ville AS vendeur_ville, u.created_at AS membre_depuis, u.statut AS vendeur_statut,
+              (SELECT count(*)::int FROM annonces x WHERE x.vendeur_id = a.vendeur_id AND x.statut = 'ACTIVE') AS annonces_actives
+         FROM annonces a
+         JOIN users u ON u.id = a.vendeur_id
+         JOIN categories c ON c.id = a.categorie_id
+        WHERE a.id = $1`,
+      [id],
+    );
+    if (!row) throw annonceNotFound();
+    const publique =
+      [AnnonceStatut.ACTIVE, AnnonceStatut.VENDUE].includes(row.statut) && row.vendeur_statut === UserStatut.ACTIF;
+    const autorise = viewer && (viewer.id === row.vendeur_id || viewer.role === Role.ADMIN);
+    if (!publique && !autorise) throw annonceNotFound(); // même réponse qu'une annonce inexistante
+    const photos: { url: string; principale: boolean }[] = await this.db.query(
+      `SELECT url, principale FROM photos WHERE annonce_id = $1 ORDER BY principale DESC, position ASC`,
+      [id],
+    );
+    return toPublicDetail(row, photos, !publique);
   }
 
   /** GET /vendeur/annonces/:id : détail complet, pour le propriétaire uniquement. */

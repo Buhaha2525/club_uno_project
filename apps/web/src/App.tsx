@@ -7,8 +7,8 @@ import { CataloguePage } from './pages/CataloguePage';
 // L'accueil (catalogue) est dans le paquet principal ; les autres écrans se chargent à la demande :
 // premier affichage plus rapide en 3G/4G (US-10).
 const DepotPage = lazy(() => import('./pages/DepotPage').then((m) => ({ default: m.DepotPage })));
+const FichePage = lazy(() => import('./pages/FichePage').then((m) => ({ default: m.FichePage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
-const PlaceholderPage = lazy(() => import('./pages/PlaceholderPage').then((m) => ({ default: m.PlaceholderPage })));
 const PublishPage = lazy(() => import('./pages/PublishPage').then((m) => ({ default: m.PublishPage })));
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const SpacePage = lazy(() => import('./pages/SpacePage').then((m) => ({ default: m.SpacePage })));
@@ -28,10 +28,10 @@ export function App() {
       <Routes>
         <Route path="/" element={<CataloguePage />} />
         <Route
-          path="/annonces/:slug"
+          path="/annonce/:ref"
           element={
             <L>
-              <PlaceholderPage titre="Fiche produit" carte="US-14" />
+              <FichePage />
             </L>
           }
         />

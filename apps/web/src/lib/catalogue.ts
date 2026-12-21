@@ -1,6 +1,8 @@
 /** Catalogue public (US-10) : GET /annonces. */
 import { api } from '../api/client';
 import { Etat, ETATS } from './annonce';
+
+export { ilYa, prixFcfa } from './format';
 import { EMPTY_FILTERS, Filters, filtersToParams } from './filters';
 
 export interface AnnonceCard {
@@ -38,19 +40,7 @@ export function fetchCatalogue({ page = 1, limit = PAGE_SIZE, ...filters }: Cata
   return api<PageAnnonces>(`/annonces?${params}`);
 }
 
-/** « 185 000 FCFA » */
-export const prixFcfa = (prix: number) => `${String(Math.round(prix)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} FCFA`;
-
 export const etatLabel = (etat: Etat) => ETATS.find((e) => e.value === etat)?.label ?? etat;
 
-/** « à l'instant », « il y a 5 min », « il y a 2 h », « hier », « il y a 3 j », puis la date. */
-export function ilYa(date: string | Date, now: Date = new Date()): string {
-  const d = new Date(date);
-  const s = Math.max(0, (now.getTime() - d.getTime()) / 1000);
-  if (s < 60) return 'à l’instant';
-  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
-  if (s < 86_400) return `il y a ${Math.floor(s / 3600)} h`;
-  if (s < 2 * 86_400) return 'hier';
-  if (s < 30 * 86_400) return `il y a ${Math.floor(s / 86_400)} j`;
-  return `le ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' })}`;
-}
+/** Adresse de la fiche : /annonce/<slug>-<id> (lisible et unique, US-14) */
+export const ficheUrl = (a: { slug: string; id: string }) => `/annonce/${a.slug}-${a.id}`;

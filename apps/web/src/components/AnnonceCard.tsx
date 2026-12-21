@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
-import { AnnonceCard as Card, etatLabel, ilYa, prixFcfa } from '../lib/catalogue';
+import { AnnonceCard as Card, etatLabel, ficheUrl, ilYa, prixFcfa } from '../lib/catalogue';
 
 /** Carte du catalogue (US-10) : photo 4:3, état, titre sur 2 lignes, prix en vert, ville et ancienneté. */
 export function AnnonceCard({ annonce, now, eager = false }: { annonce: Card; now?: Date; eager?: boolean }) {
   return (
     <li className="annonce-card">
-      <Link to={`/annonces/${annonce.slug}`} className="annonce-card-link">
+      <Link to={ficheUrl(annonce)} className="annonce-card-link">
         <div className="annonce-card-photo">
           {annonce.thumb ? (
             <img
