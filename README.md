@@ -298,6 +298,16 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - « Annonces » : consultation par statut. « Vendeurs », « Catégories » : US-22 ; « Journal » : US-23.
 - Un vendeur qui ouvre `/admin` est renvoyé vers `/vendeur` avec un message.
 
+### US-21 — Notification du vendeur après validation / rejet
+
+- La modération émet l'événement `annonce.moderee` **après** l'enregistrement de la décision (bus `DomainEvents`, `common/events/domain-events.ts`) ; `NotificationsListener` l'écoute et envoie, sans bloquer la réponse à l'admin :
+  - **SMS** au numéro du compte (vérifié par code) : « SecondTech Sn : votre annonce "HP EliteBook 840 G6 - i5, 16 Go, SSD 512" est en ligne. https://secondtech.sn/annonce/<id> » ou « … a été refusée. Motif : Photos floues ou absentes. Modifiez-la depuis votre espace vendeur. » ;
+  - **email** (Brevo) si le vendeur en a donné un : même contenu avec « Bonjour Moussa, », titre et motif complets, bouton vers la fiche ou l'espace vendeur.
+- **1 SMS facturé** : 160 caractères dans l'alphabet GSM. Les « », ’, …, ê, ç… feraient passer le SMS en Unicode (70 caractères, 3 SMS) : titres et motifs sont convertis (`messages.ts`), le titre est limité à 40 caractères puis raccourci, le motif en dernier. Lien court `/annonce/<id>` : le site retrouve l'adresse complète.
+- Envoi en échec (fournisseur coupé, mauvaise clé) : la modération réussit quand même ; l'erreur est journalisée (numéro masqué) et l'envoi réessayé après 30 s, 2 min et 10 min. Ces nouveaux essais vivent en mémoire : un redémarrage de l'API pendant ce délai les abandonne.
+- Emails : `MAIL_PROVIDER=console` (dev) ou `brevo` + `BREVO_API_KEY` (obligatoire en production), `MAIL_FROM`.
+- Captures des 2 SMS avec un vrai numéro (fournisseur T-04 configuré) : `npm run sms:test -w apps/api -- --moderation 77 123 45 67`.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

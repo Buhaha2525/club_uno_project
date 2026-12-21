@@ -1,5 +1,6 @@
 export type SmsProviderName = 'console' | 'twilio' | 'infobip' | 'orange';
 export type PhotoStorageName = 'local' | 'cloudinary';
+export type MailProviderName = 'console' | 'brevo';
 
 export interface AppConfig {
   production: boolean;
@@ -11,6 +12,8 @@ export interface AppConfig {
     infobip: { baseUrl?: string; apiKey?: string };
     orange: { clientId?: string; clientSecret?: string; senderAddress?: string };
   };
+  /** Emails transactionnels (US-21) */
+  mail: { provider: MailProviderName; from: string; brevoApiKey?: string };
   photos: {
     storage: PhotoStorageName;
     /** Dossier des photos en stockage local (développement) */
@@ -57,6 +60,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     errors.push('PHOTO_STORAGE=local est interdit en production (disque du serveur non persistant)');
   if (production && !env.API_PUBLIC_URL)
     errors.push('API_PUBLIC_URL est obligatoire en production (liens de partage avec aperçu, US-16)');
+  const mailProvider = (env.MAIL_PROVIDER ?? 'console') as MailProviderName;
+  if (!['console', 'brevo'].includes(mailProvider))
+    errors.push(`MAIL_PROVIDER inconnu : « ${mailProvider} » (console ou brevo)`);
+  if (mailProvider === 'brevo' && !env.BREVO_API_KEY)
+    errors.push('BREVO_API_KEY est obligatoire avec MAIL_PROVIDER=brevo');
+  if (production && mailProvider === 'console')
+    errors.push('MAIL_PROVIDER=console est réservé au développement : choisissez brevo en production');
+
   if (production && !env.WEB_PUBLIC_URL)
     errors.push('WEB_PUBLIC_URL est obligatoire en production (lien de l’annonce dans le message WhatsApp)');
 
@@ -75,6 +86,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         clientSecret: env.ORANGE_CLIENT_SECRET,
         senderAddress: env.ORANGE_SENDER_ADDRESS,
       },
+    },
+    mail: {
+      provider: mailProvider,
+      from: env.MAIL_FROM ?? 'SecondTech Sn <notifications@secondtech.sn>',
+      brevoApiKey: env.BREVO_API_KEY,
     },
     photos: {
       storage,

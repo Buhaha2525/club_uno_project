@@ -1,10 +1,10 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { AuthUser } from '../../common/auth/auth-user';
 import { AdminAction, AdminEntite, AnnonceStatut } from '../../common/enums';
 import { AdminLog } from '../admin-logs/admin-log.entity';
-import { ModerationNotifier } from '../notifications/moderation-notifier';
+import { DomainEvents } from '../../common/events/domain-events';
 import { User } from '../users/user.entity';
 import { large, thumb } from './annonce.mapper';
 import { Annonce } from './annonce.entity';
@@ -62,16 +62,15 @@ interface Row {
 
 /**
  * Modération des annonces par l'admin (US-20) : file des annonces en attente, validation en un clic,
- * rejet avec motif. Chaque décision est journalisée dans la même transaction (US-23) puis annoncée
- * au vendeur (US-21). Une annonce déjà traitée (deux admins en même temps) → 409.
+ * rejet avec motif. Chaque décision est journalisée dans la même transaction (US-23), puis l'événement
+ * « annonce.moderee » est émis : NotificationsListener prévient le vendeur (US-21) sans bloquer la
+ * réponse. Une annonce déjà traitée (deux admins en même temps) → 409.
  */
 @Injectable()
 export class ModerationService {
-  private readonly logger = new Logger(ModerationService.name);
-
   constructor(
     @InjectDataSource() private readonly db: DataSource,
-    private readonly notifier: ModerationNotifier,
+    private readonly events: DomainEvents,
   ) {}
 
   /** File de modération : en attente, LES PLUS ANCIENNES D'ABORD ; autres statuts : récentes d'abord. */
@@ -149,17 +148,20 @@ export class ModerationService {
       return { annonce, statut, vendeur };
     });
 
-    // Après l'enregistrement : la décision tient même si l'envoi au vendeur échoue.
+    // Après l'enregistrement : la décision tient quoi qu'il arrive à l'envoi (fait en arrière-plan).
     if (r.vendeur)
-      await this.notifier
-        .notifier({
-          annonceId: id,
-          titre: r.annonce.titre,
-          decision: r.statut === AnnonceStatut.ACTIVE ? 'VALIDEE' : 'REJETEE',
-          motif,
-          vendeur: { id: r.vendeur.id, prenom: r.vendeur.prenom, telephone: r.vendeur.telephone },
-        })
-        .catch((e: Error) => this.logger.warn(`Vendeur non prévenu pour l'annonce ${id} : ${e.message}`));
+      this.events.emit('annonce.moderee', {
+        annonceId: id,
+        titre: r.annonce.titre,
+        decision: r.statut === AnnonceStatut.ACTIVE ? 'VALIDEE' : 'REJETEE',
+        motif,
+        vendeur: {
+          id: r.vendeur.id,
+          prenom: r.vendeur.prenom,
+          telephone: r.vendeur.telephone,
+          email: r.vendeur.email,
+        },
+      });
 
     return {
       id,

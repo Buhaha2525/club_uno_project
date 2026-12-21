@@ -10,11 +10,13 @@ import { HealthModule } from './modules/health/health.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { PartageModule } from './modules/partage/partage.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { EventsModule } from './common/events/domain-events';
 
 @Module({
   imports: [
     ConfigModule,
     TypeOrmModule.forRootAsync({ useFactory: () => databaseOptions() }),
+    EventsModule,
     NotificationsModule,
     AuthModule,
     AdminModule,

@@ -15,7 +15,7 @@ function setup(statut = AnnonceStatut.EN_ATTENTE, existe = true) {
     findOne: jest.fn(async ({ where }: { where: { id: string } }) =>
       where.id === 'adm'
         ? { id: 'adm', prenom: 'Awa', nom: 'Fall' }
-        : { id: V, prenom: 'Moussa', telephone: '771234567' },
+        : { id: V, prenom: 'Moussa', telephone: '771234567', email: 'moussa@exemple.sn' },
     ),
   };
   const logRepo = { insert: jest.fn(async () => undefined) };
@@ -26,7 +26,7 @@ function setup(statut = AnnonceStatut.EN_ATTENTE, existe = true) {
     ),
     query: jest.fn(),
   };
-  const notifier = { notifier: jest.fn(async () => undefined) };
+  const notifier = { emit: jest.fn() };
   const service = new ModerationService(db as never, notifier as never);
   return { service, db, annonceRepo, logRepo, notifier };
 }
@@ -52,12 +52,12 @@ describe('ModerationService.moderate (US-20)', () => {
       entiteId: 'a1',
       details: { titre: 'HP EliteBook', vendeurId: V },
     });
-    expect(notifier.notifier).toHaveBeenCalledWith({
+    expect(notifier.emit).toHaveBeenCalledWith('annonce.moderee', {
       annonceId: 'a1',
       titre: 'HP EliteBook',
       decision: 'VALIDEE',
       motif: undefined,
-      vendeur: { id: V, prenom: 'Moussa', telephone: '771234567' },
+      vendeur: { id: V, prenom: 'Moussa', telephone: '771234567', email: 'moussa@exemple.sn' },
     });
   });
 
@@ -75,7 +75,8 @@ describe('ModerationService.moderate (US-20)', () => {
         details: { titre: 'HP EliteBook', vendeurId: V, motif: 'Photos floues ou absentes' },
       }),
     );
-    expect(notifier.notifier).toHaveBeenCalledWith(
+    expect(notifier.emit).toHaveBeenCalledWith(
+      'annonce.moderee',
       expect.objectContaining({ decision: 'REJETEE', motif: 'Photos floues ou absentes' }),
     );
   });
@@ -90,16 +91,16 @@ describe('ModerationService.moderate (US-20)', () => {
       message: 'Cette annonce a déjà été traitée (statut : Active).',
     });
     expect(annonceRepo.update).not.toHaveBeenCalled();
-    expect(notifier.notifier).not.toHaveBeenCalled();
+    expect(notifier.emit).not.toHaveBeenCalled();
     await expect(
       setup(AnnonceStatut.EN_ATTENTE, false).service.moderate(ADMIN, 'a1', 'valider'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('un échec de la notification n’annule pas la décision', async () => {
-    const { service, notifier } = setup();
-    notifier.notifier.mockRejectedValueOnce(new Error('SMS'));
-    await expect(service.moderate(ADMIN, 'a1', 'valider')).resolves.toMatchObject({ statut: 'ACTIVE' });
+  it('valider puis émettre : l’événement part après la décision (vendeur prévenu en arrière-plan)', async () => {
+    const { service, annonceRepo, notifier } = setup();
+    await service.moderate(ADMIN, 'a1', 'valider');
+    expect(annonceRepo.update.mock.invocationCallOrder[0]).toBeLessThan(notifier.emit.mock.invocationCallOrder[0]);
   });
 });
 
