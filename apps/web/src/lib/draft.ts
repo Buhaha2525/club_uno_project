@@ -17,6 +17,8 @@ export interface DraftPhoto {
   uploaded?: { publicId: string; url: string; version?: number; signature?: string };
   /** Photo affichée dans le catalogue (US-08) ; une seule à la fois */
   principale?: boolean;
+  /** Photo déjà en ligne (modification, US-17) : vignette affichée à la place du fichier, qui est vide */
+  preview?: string;
 }
 
 export interface Draft {

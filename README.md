@@ -259,6 +259,45 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Vérifier un vrai aperçu : l'API doit être en ligne en https, puis coller le lien dans https://developers.facebook.com/tools/debug/ (même robot que WhatsApp) ou l'envoyer dans une discussion WhatsApp. Ni l'un ni l'autre ne peut lire `localhost`.
 - Limites : le lien partagé est sur le domaine de l'API (un joli domaine demandera une réécriture côté hébergement, S5) ; sans rendu serveur, les moteurs de recherche ne voient de la fiche que ce lien de partage (SEO complet = SSR, plus tard).
 
+### US-17 — Espace vendeur : mes annonces et leurs statuts
+
+- `GET /vendeur/annonces` (connecté) : toutes les annonces du vendeur, les plus récentes d'abord, avec statut, nombre de vues, motif de rejet, vignette. Jamais celles d'un autre vendeur.
+- Page `/vendeur` : « Bonjour <prénom> », « + Nouvelle annonce », « Déconnexion » ; bandeau « Toute modification d'une annonce la renvoie en modération » ; onglets avec compteurs Toutes · En attente · Actives · Vendues · Archivées · Rejetées (onglet dans l'adresse : `?onglet=rejetees`).
+- Une ligne par annonce : vignette, titre, prix, vues, badge (en attente orange, active vert, vendue gris, archivée contour, rejetée rouge) et motif en rouge pour une annonce rejetée.
+- « Voir la fiche » : fiche publique ; non publiée, le vendeur la voit en aperçu avec le bandeau « Aperçu — statut : … ».
+- « Modifier » (`/modifier/:id`, sauf annonce vendue) : le formulaire de dépôt pré-rempli, sans brouillon local ; seules les nouvelles photos sont envoyées ; `PATCH /annonces/:id` renvoie l'annonce en attente et efface le motif.
+- Marquer vendu, archiver, réactiver, supprimer : US-18.
+
+### US-18 — Marquer vendu, archiver, réactiver, supprimer
+
+- `POST /annonces/:id/statut` `{ "action": "vendue" | "archiver" | "reactiver" }`, propriétaire uniquement. Diagramme d'états dans `annonces/annonce-status.ts` (testé pour chaque statut × action) :
+  - vendue : Active → Vendue (date de vente notée) ; retirée du catalogue, la fiche garde son adresse avec « VENDU » ;
+  - archiver : Active ou Vendue → Archivée ; visible seulement par le vendeur ;
+  - réactiver : Archivée → En attente (repasse en modération, motif effacé) ;
+  - toute autre transition → 400 `ANNONCE_TRANSITION_INVALIDE` avec un message clair (ex. « Seule une annonce en ligne peut être marquée comme vendue. »).
+- `DELETE /annonces/:id` → 204 : suppression définitive par son vendeur ou un admin (journalisée `ANNONCE_SUPPRIMEE` dans `admin_logs`). Les photos partent avec l'annonce ; les fichiers sont ensuite effacés du stockage (local : disque ; Cloudinary : API d'administration, `invalidate=true`). Un échec du stockage n'annule pas la suppression : il est journalisé.
+- Espace vendeur : boutons selon le statut (Active → Marquer vendu, Archiver ; Vendue → Archiver ; Archivée → Réactiver), « Supprimer » avec confirmation (« Confirmer la suppression » / « Annuler »), message après chaque action.
+
+### US-19 — Compteur de vues par annonce
+
+- `POST /annonces/:id/vue` `{ "visiteur": "<uuid>" }`, envoyé par la fiche une fois affichée (le `GET` de la fiche est mis en cache 60 s : il ne peut pas compter). Répond toujours 204.
+- Comptée seulement pour une annonce **en ligne** d'un vendeur actif ; **jamais** pour son vendeur ni pour un admin ; **une fois par visiteur et par annonce sur 24 h**.
+- Visiteur = identifiant anonyme tiré au hasard et gardé dans le navigateur (`localStorage` `secondtech.visiteur`, sans lien avec un compte) ; à défaut, IP + navigateur. L'API n'en garde qu'une empreinte HMAC-SHA256 (table `annonce_vues`, purgée au-delà de 24 h), jamais l'identifiant ni l'IP en clair. Deux téléphones sur le même Wi-Fi comptent chacun.
+- Comptage et anti-doublon en une seule requête SQL (deux ouvertures simultanées ne comptent qu'une fois). Limite : 60 envois par minute et par IP (`VUE_RATE_LIMIT_PER_MINUTE`).
+- Affichage : « 128 vues » avec une icône œil dans l'espace vendeur (US-17) ; `GET /admin/stats` → `annonces.vuesTotal` (le reste des statistiques : US-24).
+- Limite connue : vider les données du navigateur ou changer de navigateur compte une nouvelle vue ; c'est un indicateur d'intérêt, pas une mesure d'audience exacte.
+
+### US-20 — Modération des annonces (back-office)
+
+- `GET /admin/annonces?statut=EN_ATTENTE` (défaut) : file de modération, **les plus anciennes d'abord** (« en attente depuis » = création, ou dernière modification / réactivation), avec photos (vignette + grande taille), description, catégorie et vendeur (sans son numéro). Autres statuts consultables (récentes d'abord). Pagination `page`, `limit` (≤ 100).
+- `POST /admin/annonces/:id/valider` → `ACTIVE`, publiée maintenant. `POST /admin/annonces/:id/rejeter` `{ "motif": "…" }` → `REJETEE` ; motif obligatoire (3 à 500 caractères), visible par le vendeur.
+- Chaque décision est écrite dans `admin_logs` **dans la même transaction** (US-23), puis transmise à `ModerationNotifier` (point d'entrée des notifications au vendeur : pour l'instant tracé dans les logs, l'envoi SMS est US-21 ; un échec n'annule jamais la décision).
+- Deux admins sur la même annonce : verrou sur la ligne ; le second reçoit 409 `ANNONCE_DEJA_MODEREE` avec le statut actuel.
+- Routes réservées au rôle ADMIN (403 pour un vendeur, 401 sans compte). `GET /admin/stats` : vendeurs + annonces par statut + vues totales.
+- Page `/admin` : menu Modération (compteur) · Annonces · Vendeurs · Catégories · Journal ; 4 compteurs (en attente, actives, vendeurs inscrits, vues totales) ; tableau de la file (cartes sur mobile) avec **Valider en 1 clic** et Rejeter ; clic sur une ligne → aperçu complet (toutes les photos, description, vendeur) ; Rejeter → fenêtre avec les motifs (Photos floues ou absentes, Prix incohérent, Produit interdit ou contrefait, Description insuffisante, Doublon, Autre) + précision libre (obligatoire pour « Autre »). Après une décision, l'aperçu passe à l'annonce suivante.
+- « Annonces » : consultation par statut. « Vendeurs », « Catégories » : US-22 ; « Journal » : US-23.
+- Un vendeur qui ouvre `/admin` est renvoyé vers `/vendeur` avec un message.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

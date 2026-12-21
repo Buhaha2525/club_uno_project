@@ -138,7 +138,7 @@ describe('AnnoncesService.listMine / controller', () => {
   it('convertit le nombre de photos et passe par le contrôleur', async () => {
     const { service, db } = setup();
     db.query.mockResolvedValue([{ id: 'a1', nbPhotos: '3' }]);
-    const c = new AnnoncesController(service, CONFIG);
+    const c = new AnnoncesController(service, CONFIG, {} as never);
     await expect(c.mine({ id: V } as never)).resolves.toEqual([{ id: 'a1', thumb: null, nbPhotos: 3 }]);
     expect(db.query.mock.calls[0][1]).toEqual([V]);
     await expect(c.create({ id: V } as never, dto())).resolves.toMatchObject({ nouvelle: true });

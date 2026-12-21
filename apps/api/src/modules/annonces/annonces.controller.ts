@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   HttpCode,
   Inject,
   Get,
@@ -11,6 +12,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -18,11 +20,14 @@ import { Throttle } from '@nestjs/throttler';
 import { APP_CONFIG, AppConfig } from '../../config/app.config';
 import { LimiteGuard } from '../../common/throttle/throttle.guard';
 import { ContactDto, ContactLinkDto } from './dto/contact.dto';
-import { Response } from 'express';
+import { Request, Response } from 'express';
+import { VueDto } from './dto/vue.dto';
+import { VuesService } from './vues.service';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -43,6 +48,8 @@ import {
 import { QueryAnnoncesDto } from './dto/query-annonces.dto';
 import { CreateAnnonceDto } from './dto/create-annonce.dto';
 import { UpdateAnnonceDto } from './dto/update-annonce.dto';
+import { ChangeStatutDto, StatutChangeDto } from './dto/statut.dto';
+import { Role } from '../../common/enums';
 
 /** Identifiant mal formé : même réponse qu'une annonce inexistante. */
 const annonceId = new ParseUUIDPipe({
@@ -56,6 +63,7 @@ export class AnnoncesController {
   constructor(
     private readonly annonces: AnnoncesService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly vues: VuesService,
   ) {}
 
   /**
@@ -142,6 +150,57 @@ export class AnnoncesController {
     @Body() dto: UpdateAnnonceDto,
   ): Promise<AnnonceDetailDto> {
     return this.annonces.update(user.id, id, dto);
+  }
+
+  /**
+   * Vue d'une fiche (US-19), envoyée par le site une fois la fiche affichée (le GET est mis en cache, il ne
+   * peut pas compter). Comptée une fois par visiteur et par annonce sur 24 h ; jamais pour le vendeur ni un
+   * admin ; seulement pour une annonce en ligne. Répond toujours 204 : ne révèle rien sur l'annonce.
+   */
+  @Post('annonces/:id/vue')
+  @HttpCode(204)
+  @OptionalAuth()
+  @UseGuards(LimiteGuard)
+  @Throttle({ default: { limit: () => Number(process.env.VUE_RATE_LIMIT_PER_MINUTE ?? 60), ttl: 60_000 } })
+  @ApiNoContentResponse({ description: 'Vue reçue (comptée ou non)' })
+  @ApiTooManyRequestsResponse({ description: 'Trop de demandes depuis cette adresse' })
+  async vue(
+    @Param('id', annonceId) id: string,
+    @Body() dto: VueDto,
+    @Req() req: Request,
+    @CurrentUser() viewer?: AuthUser,
+  ): Promise<void> {
+    await this.vues.compter(id, { id: dto.visiteur, ip: req.ip, userAgent: req.get('user-agent') }, viewer);
+  }
+
+  /**
+   * Cycle de vie (US-18) : vendue (depuis Active), archiver (depuis Active ou Vendue), réactiver
+   * (depuis Archivée → En attente, repasse en modération). Propriétaire uniquement.
+   */
+  @Post('annonces/:id/statut')
+  @HttpCode(200)
+  @Auth()
+  @ApiOkResponse({ type: StatutChangeDto })
+  @ApiBadRequestResponse({ description: 'Action impossible depuis le statut actuel (message clair)' })
+  @ApiForbiddenResponse({ description: 'L’annonce appartient à un autre vendeur' })
+  @ApiNotFoundResponse({ description: 'Annonce introuvable' })
+  changeStatut(
+    @CurrentUser() user: AuthUser,
+    @Param('id', annonceId) id: string,
+    @Body() dto: ChangeStatutDto,
+  ): Promise<StatutChangeDto> {
+    return this.annonces.changeStatut(user.id, id, dto.action);
+  }
+
+  /** Suppression définitive, photos comprises (US-18) : son vendeur, ou un admin (journalisé). */
+  @Delete('annonces/:id')
+  @HttpCode(204)
+  @Auth(Role.VENDEUR, Role.ADMIN)
+  @ApiNoContentResponse({ description: 'Annonce et photos supprimées' })
+  @ApiForbiddenResponse({ description: 'L’annonce appartient à un autre vendeur' })
+  @ApiNotFoundResponse({ description: 'Annonce introuvable' })
+  remove(@CurrentUser() user: AuthUser, @Param('id', annonceId) id: string): Promise<void> {
+    return this.annonces.remove(user, id);
   }
 
   /** Annonces du vendeur connecté, plus récentes d'abord. */

@@ -62,12 +62,13 @@ describe('Schéma de la base (e2e, T-05)', () => {
     )[0].id;
   });
 
-  it('a les 6 tables du modèle', async () => {
+  it('a les 7 tables du modèle (annonce_vues : US-19)', async () => {
     const rows = await db.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'migrations' ORDER BY 1`,
     );
     expect(rows.map((r: { table_name: string }) => r.table_name)).toEqual([
       'admin_logs',
+      'annonce_vues',
       'annonces',
       'categories',
       'otp_codes',
