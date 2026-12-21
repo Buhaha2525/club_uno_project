@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   HttpCode,
   Inject,
   Get,
@@ -23,6 +24,7 @@ import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -43,6 +45,8 @@ import {
 import { QueryAnnoncesDto } from './dto/query-annonces.dto';
 import { CreateAnnonceDto } from './dto/create-annonce.dto';
 import { UpdateAnnonceDto } from './dto/update-annonce.dto';
+import { ChangeStatutDto, StatutChangeDto } from './dto/statut.dto';
+import { Role } from '../../common/enums';
 
 /** Identifiant mal formé : même réponse qu'une annonce inexistante. */
 const annonceId = new ParseUUIDPipe({
@@ -142,6 +146,36 @@ export class AnnoncesController {
     @Body() dto: UpdateAnnonceDto,
   ): Promise<AnnonceDetailDto> {
     return this.annonces.update(user.id, id, dto);
+  }
+
+  /**
+   * Cycle de vie (US-18) : vendue (depuis Active), archiver (depuis Active ou Vendue), réactiver
+   * (depuis Archivée → En attente, repasse en modération). Propriétaire uniquement.
+   */
+  @Post('annonces/:id/statut')
+  @HttpCode(200)
+  @Auth()
+  @ApiOkResponse({ type: StatutChangeDto })
+  @ApiBadRequestResponse({ description: 'Action impossible depuis le statut actuel (message clair)' })
+  @ApiForbiddenResponse({ description: 'L’annonce appartient à un autre vendeur' })
+  @ApiNotFoundResponse({ description: 'Annonce introuvable' })
+  changeStatut(
+    @CurrentUser() user: AuthUser,
+    @Param('id', annonceId) id: string,
+    @Body() dto: ChangeStatutDto,
+  ): Promise<StatutChangeDto> {
+    return this.annonces.changeStatut(user.id, id, dto.action);
+  }
+
+  /** Suppression définitive, photos comprises (US-18) : son vendeur, ou un admin (journalisé). */
+  @Delete('annonces/:id')
+  @HttpCode(204)
+  @Auth(Role.VENDEUR, Role.ADMIN)
+  @ApiNoContentResponse({ description: 'Annonce et photos supprimées' })
+  @ApiForbiddenResponse({ description: 'L’annonce appartient à un autre vendeur' })
+  @ApiNotFoundResponse({ description: 'Annonce introuvable' })
+  remove(@CurrentUser() user: AuthUser, @Param('id', annonceId) id: string): Promise<void> {
+    return this.annonces.remove(user, id);
   }
 
   /** Annonces du vendeur connecté, plus récentes d'abord. */

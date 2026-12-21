@@ -40,3 +40,14 @@ describe('espace vendeur (US-17)', () => {
     expect(modifiable({ statut: 'REJETEE' })).toBe(true);
   });
 });
+
+describe('cycle de vie (US-18)', () => {
+  it('actions possibles : même diagramme que l’API', async () => {
+    const { actionsPossibles } = await import('./vendeur');
+    expect(actionsPossibles('ACTIVE')).toEqual(['vendue', 'archiver']);
+    expect(actionsPossibles('VENDUE')).toEqual(['archiver']);
+    expect(actionsPossibles('ARCHIVEE')).toEqual(['reactiver']);
+    expect(actionsPossibles('EN_ATTENTE')).toEqual([]);
+    expect(actionsPossibles('REJETEE')).toEqual([]);
+  });
+});

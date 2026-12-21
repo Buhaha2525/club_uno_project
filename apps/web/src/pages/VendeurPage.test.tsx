@@ -138,3 +138,103 @@ describe('<VendeurPage /> (US-17)', () => {
     expect(await screen.findByText('HP EliteBook')).toBeInTheDocument();
   });
 });
+
+describe('<VendeurPage /> — cycle de vie (US-18)', () => {
+  const ligne = (titre: string) => screen.getByText(titre).closest('li')!;
+  const boutons = (li: HTMLElement) =>
+    within(li)
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+
+  it('n’affiche que les actions possibles selon le statut', async () => {
+    mock(LISTE);
+    setup();
+    await screen.findByText('HP EliteBook');
+    expect(boutons(ligne('HP EliteBook'))).toEqual(['Supprimer']); // en attente
+    expect(boutons(ligne('Annonce a2'))).toEqual(['Marquer vendu', 'Archiver', 'Supprimer']); // active
+    expect(boutons(ligne('Annonce a4'))).toEqual(['Archiver', 'Supprimer']); // vendue
+    expect(boutons(ligne('Annonce a5'))).toEqual(['Réactiver', 'Supprimer']); // archivée
+    expect(boutons(ligne('Souris'))).toEqual(['Supprimer']); // rejetée
+  });
+
+  it('marquer vendu : appel de l’API, badge et compteurs à jour, message de confirmation', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).endsWith('/statut'))
+        return respond(200, { id: 'a2', statut: 'VENDUE', message: 'Annonce marquée comme vendue.' });
+      return String(url).endsWith('/vendeur/annonces') ? respond(200, LISTE) : respond(200, {});
+    });
+    const user = userEvent.setup();
+    setup();
+    await screen.findByText('HP EliteBook');
+    await user.click(within(ligne('Annonce a2')).getByRole('button', { name: 'Marquer vendu' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Annonce marquée comme vendue.');
+    const [url, init] = spy.mock.calls.find(([u]) => String(u).endsWith('/statut'))!;
+    expect(String(url)).toMatch(/\/annonces\/a2\/statut$/);
+    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify({ action: 'vendue' }) });
+    expect(within(ligne('Annonce a2')).getByText('Vendue')).toHaveClass('st-vendue');
+    expect(screen.getByRole('tab', { name: /^Vendues/ })).toHaveTextContent('2');
+    expect(screen.getByRole('tab', { name: /^Actives/ })).toHaveTextContent('1');
+  });
+
+  it('réactiver : la ligne repasse en attente ; refus de l’API affiché sur la ligne', async () => {
+    let statutReponse = 200;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).endsWith('/statut'))
+        return statutReponse === 200
+          ? respond(200, { id: 'a5', statut: 'EN_ATTENTE', message: 'Annonce réactivée : elle repasse en modération.' })
+          : respond(400, { message: 'Seule une annonce archivée peut être réactivée.' });
+      return respond(200, LISTE);
+    });
+    const user = userEvent.setup();
+    setup();
+    await screen.findByText('HP EliteBook');
+    statutReponse = 400;
+    await user.click(within(ligne('Annonce a5')).getByRole('button', { name: 'Réactiver' }));
+    expect(await within(ligne('Annonce a5')).findByRole('alert')).toHaveTextContent(
+      'Seule une annonce archivée peut être réactivée.',
+    );
+    statutReponse = 200;
+    await user.click(within(ligne('Annonce a5')).getByRole('button', { name: 'Réactiver' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('repasse en modération');
+    expect(within(ligne('Annonce a5')).getByText('En attente', { selector: '.badge' })).toBeInTheDocument();
+    expect(within(ligne('Annonce a5')).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('supprimer demande confirmation : Annuler ne fait rien, Confirmer supprime', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url, init) =>
+        init?.method === 'DELETE' ? new Response(null, { status: 204 }) : respond(200, LISTE),
+      );
+    const user = userEvent.setup();
+    setup();
+    await screen.findByText('Souris');
+    await user.click(screen.getByRole('button', { name: 'Supprimer « Souris »' }));
+    expect(within(ligne('Souris')).getByText(/Supprimer définitivement cette annonce/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Annuler' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByText(/Supprimer définitivement/)).not.toBeInTheDocument();
+    expect(spy.mock.calls.some(([, i]) => i?.method === 'DELETE')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Supprimer « Souris »' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmer la suppression' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Annonce supprimée.');
+    expect(screen.queryByText('Souris')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^Toutes/ })).toHaveTextContent('5');
+    const [url] = spy.mock.calls.find(([, i]) => i?.method === 'DELETE')!;
+    expect(String(url)).toMatch(/\/annonces\/a6$/);
+  });
+
+  it('annonce déjà supprimée ailleurs (404) : retirée de la liste', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) =>
+      init?.method === 'DELETE' ? respond(404, { message: 'Annonce introuvable.' }) : respond(200, LISTE),
+    );
+    const user = userEvent.setup();
+    setup();
+    await screen.findByText('Souris');
+    await user.click(screen.getByRole('button', { name: 'Supprimer « Souris »' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmer la suppression' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Annonce introuvable.');
+    expect(screen.queryByText('Souris')).not.toBeInTheDocument();
+  });
+});

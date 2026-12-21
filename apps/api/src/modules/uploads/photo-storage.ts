@@ -1,5 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 export interface StoredPhoto {
@@ -35,6 +35,11 @@ export interface PhotoStorage {
   ticket(userId: string): UploadTicket;
   /** URL publique si la photo existe et appartient bien au vendeur ; null sinon. */
   verify(userId: string, photo: PhotoRef): Promise<string | null>;
+  /**
+   * Supprime définitivement des photos (suppression d'une annonce, US-18). Les identifiants qui ne
+   * désignent pas une photo de vendeur sont ignorés. Rejette en cas d'échec du stockage.
+   */
+  remove(publicIds: string[]): Promise<void>;
 }
 
 export const PHOTO_STORAGE = Symbol('PHOTO_STORAGE');
@@ -89,7 +94,7 @@ export class LocalPhotoStorage implements PhotoStorage {
 
   async verify(userId: string, { publicId }: PhotoRef): Promise<string | null> {
     if (!publicId.startsWith(ownerPrefix(userId))) return null;
-    if (!/^annonces\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(publicId)) return null;
+    if (!LOCAL_ID.test(publicId)) return null;
     const found = await stat(join(this.root, publicId)).then(
       (s) => s.isFile(),
       () => false,
@@ -100,7 +105,17 @@ export class LocalPhotoStorage implements PhotoStorage {
   urlOf(publicId: string): string {
     return `${this.publicUrl}/uploads/${publicId}`;
   }
+
+  async remove(publicIds: string[]): Promise<void> {
+    for (const id of publicIds.filter((p) => LOCAL_ID.test(p)))
+      await unlink(join(this.root, id)).catch((e: NodeJS.ErrnoException) => {
+        if (e.code !== 'ENOENT') throw e; // déjà absente : rien à faire
+      });
+  }
 }
+
+/** Photo de vendeur en stockage local (les images de démonstration, ailleurs, ne sont jamais supprimées). */
+const LOCAL_ID = /^annonces\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 
 /**
  * Signature Cloudinary : paramètres triés par nom, « clé=valeur » joints par &, suivis du secret, puis SHA-1.
@@ -140,6 +155,7 @@ export class CloudinaryPhotoStorage implements PhotoStorage {
   constructor(
     private readonly options: CloudinaryOptions,
     private readonly now: () => number = Date.now,
+    private readonly http: typeof fetch = (...a) => fetch(...a),
   ) {}
 
   folderOf(userId: string) {
@@ -173,6 +189,25 @@ export class CloudinaryPhotoStorage implements PhotoStorage {
       /^[0-9a-f]{40}$/.test(signature) &&
       sameHex(signature, cloudinarySign({ public_id: publicId, version: version as number }, this.options.apiSecret));
     return Promise.resolve(ok ? this.urlOf(publicId, version as number) : null);
+  }
+
+  /**
+   * API d'administration de Cloudinary : DELETE /resources/image/upload, 100 identifiants par appel,
+   * invalidate=true pour retirer aussi les copies du CDN. Seuls les dossiers des vendeurs sont visés.
+   * https://cloudinary.com/documentation/admin_api#delete_resources
+   */
+  async remove(publicIds: string[]): Promise<void> {
+    const ids = publicIds.filter(
+      (p) => p.startsWith(`${this.options.folder}/`) && /^[\w/-]+$/.test(p) && !p.includes('..'),
+    );
+    const auth = Buffer.from(`${this.options.apiKey}:${this.options.apiSecret}`).toString('base64');
+    for (let i = 0; i < ids.length; i += 100) {
+      const q = new URLSearchParams({ invalidate: 'true' });
+      for (const id of ids.slice(i, i + 100)) q.append('public_ids[]', id);
+      const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(this.options.cloudName)}/resources/image/upload?${q}`;
+      const res = await this.http(url, { method: 'DELETE', headers: { Authorization: `Basic ${auth}` } });
+      if (!res.ok) throw new Error(`Cloudinary a refusé la suppression (HTTP ${res.status})`);
+    }
   }
 
   /** f_auto,q_auto : Cloudinary choisit le format et la qualité les plus légers pour chaque téléphone. */
