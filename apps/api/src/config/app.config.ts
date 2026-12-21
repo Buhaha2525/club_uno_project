@@ -55,6 +55,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .forEach((k) => errors.push(`${k} est obligatoire avec PHOTO_STORAGE=cloudinary`));
   if (production && storage === 'local')
     errors.push('PHOTO_STORAGE=local est interdit en production (disque du serveur non persistant)');
+  if (production && !env.API_PUBLIC_URL)
+    errors.push('API_PUBLIC_URL est obligatoire en production (liens de partage avec aperçu, US-16)');
   if (production && !env.WEB_PUBLIC_URL)
     errors.push('WEB_PUBLIC_URL est obligatoire en production (lien de l’annonce dans le message WhatsApp)');
 

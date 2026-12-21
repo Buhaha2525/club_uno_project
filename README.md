@@ -250,6 +250,15 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Fiche : « Contacter sur WhatsApp » (vert) + « Appeler », visibles sans connexion ; le numéro n'est jamais dans la page avant le clic.
 - Corrigé : la limite des envois de photos (`@Throttle` de `POST /uploads/*`, US-06/US-07) n'était appliquée par aucun garde ; `LimiteGuard` l'active désormais.
 
+### US-16 — Partage de la fiche (lien copié, aperçu WhatsApp)
+
+- Bouton partager de la fiche : feuille de partage du téléphone (`navigator.share`) ; sinon le lien est copié et « Lien copié » s'affiche.
+- Lien partagé : `API_PUBLIC_URL/partage/annonce/:id`. Cette page HTML, servie par l'API, porte les balises Open Graph lues par WhatsApp, Facebook, X… (titre « titre – prix », état · ville · négociable + début de description, image) puis renvoie aussitôt la personne vers la fiche (`/annonce/<slug>-<id>`). Annonce vendue : titre préfixé « VENDU – ». Introuvable : page 404 `noindex` qui renvoie vers l'accueil. Cache 5 min.
+- Image de l'aperçu : photo principale recadrée en **1200×630 JPEG** par Cloudinary (`c_fill,g_auto,w_1200,h_630/f_jpg,q_auto`). En stockage local (développement), la photo est donnée telle quelle, sans dimensions annoncées.
+- Page d'accueil : balises OG du site + image `apps/web/public/og-secondtech.jpg` (1200×630), adresse via `VITE_SITE_URL`.
+- Vérifier un vrai aperçu : l'API doit être en ligne en https, puis coller le lien dans https://developers.facebook.com/tools/debug/ (même robot que WhatsApp) ou l'envoyer dans une discussion WhatsApp. Ni l'un ni l'autre ne peut lire `localhost`.
+- Limites : le lien partagé est sur le domaine de l'API (un joli domaine demandera une réécriture côté hébergement, S5) ; sans rendu serveur, les moteurs de recherche ne voient de la fiche que ce lien de partage (SEO complet = SSR, plus tard).
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

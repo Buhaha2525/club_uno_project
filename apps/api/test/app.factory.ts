@@ -15,6 +15,7 @@ import { UploadsModule } from '../src/modules/uploads/uploads.module';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PartageModule } from '../src/modules/partage/partage.module';
 import { NotificationsModule } from '../src/modules/notifications/notifications.module';
 import { SmsService } from '../src/modules/notifications/sms.service';
 
@@ -76,6 +77,7 @@ export async function createTestApp(opts: { beforeInit?: (app: INestApplication)
       HealthModule,
       UploadsModule,
       AnnoncesModule,
+      PartageModule,
     ],
   })
     .overrideProvider(SmsService)

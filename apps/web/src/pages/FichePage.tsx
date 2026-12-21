@@ -5,7 +5,7 @@ import { Gallery } from '../components/Gallery';
 import { Header } from '../components/Header';
 import { etatLabel } from '../lib/catalogue';
 import { Canal, demanderContact, ouvrir } from '../lib/contact';
-import { AnnoncePublique, fetchFiche, idFromRef, STATUT_APERCU } from '../lib/fiche';
+import { AnnoncePublique, fetchFiche, idFromRef, partageUrl, STATUT_APERCU } from '../lib/fiche';
 import { dateLongue, ilYa, membreDepuis, prixFcfa } from '../lib/format';
 
 type State =
@@ -110,7 +110,8 @@ export function FichePage() {
   const a = state.annonce;
   const vendue = a.statut === 'VENDUE';
   const partager = async () => {
-    const url = window.location.href;
+    // Lien avec aperçu (photo + titre + prix) dans WhatsApp, Facebook, SMS… (US-16)
+    const url = partageUrl(a.id);
     if (navigator.share) {
       await navigator.share({ title: a.titre, text: `${a.titre} – ${prixFcfa(a.prix)}`, url }).catch(() => undefined);
       return;

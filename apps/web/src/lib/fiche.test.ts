@@ -1,5 +1,5 @@
 import { dateLongue, membreDepuis } from './format';
-import { idFromRef } from './fiche';
+import { idFromRef, partageUrl } from './fiche';
 import { ficheUrl } from './catalogue';
 
 const ID = '3f9a2c10-1d2a-4b6f-9c0d-123456789abc';
@@ -12,6 +12,10 @@ describe('adresse de la fiche', () => {
     expect(idFromRef(ID)).toBe(ID);
     expect(idFromRef('hp-elitebook-840-g6')).toBeNull();
     expect(idFromRef(`${ID}-suite`)).toBeNull();
+  });
+
+  it('lien de partage avec aperçu (US-16)', () => {
+    expect(partageUrl(ID)).toBe(`http://localhost:3000/partage/annonce/${ID}`);
   });
 
   it('dates en français', () => {

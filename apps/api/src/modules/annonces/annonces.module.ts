@@ -9,5 +9,6 @@ import { AnnoncesService } from './annonces.service';
   imports: [AuthModule, CategoriesModule, UploadsModule],
   controllers: [AnnoncesController],
   providers: [AnnoncesService],
+  exports: [AnnoncesService],
 })
 export class AnnoncesModule {}

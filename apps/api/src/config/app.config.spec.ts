@@ -71,5 +71,6 @@ describe('loadConfig — stockage des photos (US-06)', () => {
     expect(loadConfig({ CORS_ORIGIN: 'https://a.sn,https://b.sn' }).webPublicUrl).toBe('https://a.sn');
     expect(loadConfig({}).webPublicUrl).toBe('http://localhost:5173');
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/WEB_PUBLIC_URL est obligatoire en production/);
+    expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/API_PUBLIC_URL est obligatoire en production/);
   });
 });
