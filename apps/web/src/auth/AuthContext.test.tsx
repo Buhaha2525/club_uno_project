@@ -76,11 +76,11 @@ describe('Routes protégées', () => {
     expect(new Headers(spy.mock.calls[0][1]!.headers).get('Authorization')).toMatch(/^Bearer /);
   });
 
-  it('refuse le back-office à un vendeur', () => {
+  it('un vendeur qui ouvre /admin est renvoyé vers son espace (US-20)', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(respond(200, {}));
     saveSession(fakeSession('VENDEUR'));
     setup('/admin');
-    expect(screen.getByText('Accès refusé')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Espace vendeur' })).toBeInTheDocument();
     expect(screen.queryByText('back-office')).not.toBeInTheDocument();
   });
 

@@ -287,6 +287,17 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Affichage : « 128 vues » avec une icône œil dans l'espace vendeur (US-17) ; `GET /admin/stats` → `annonces.vuesTotal` (le reste des statistiques : US-24).
 - Limite connue : vider les données du navigateur ou changer de navigateur compte une nouvelle vue ; c'est un indicateur d'intérêt, pas une mesure d'audience exacte.
 
+### US-20 — Modération des annonces (back-office)
+
+- `GET /admin/annonces?statut=EN_ATTENTE` (défaut) : file de modération, **les plus anciennes d'abord** (« en attente depuis » = création, ou dernière modification / réactivation), avec photos (vignette + grande taille), description, catégorie et vendeur (sans son numéro). Autres statuts consultables (récentes d'abord). Pagination `page`, `limit` (≤ 100).
+- `POST /admin/annonces/:id/valider` → `ACTIVE`, publiée maintenant. `POST /admin/annonces/:id/rejeter` `{ "motif": "…" }` → `REJETEE` ; motif obligatoire (3 à 500 caractères), visible par le vendeur.
+- Chaque décision est écrite dans `admin_logs` **dans la même transaction** (US-23), puis transmise à `ModerationNotifier` (point d'entrée des notifications au vendeur : pour l'instant tracé dans les logs, l'envoi SMS est US-21 ; un échec n'annule jamais la décision).
+- Deux admins sur la même annonce : verrou sur la ligne ; le second reçoit 409 `ANNONCE_DEJA_MODEREE` avec le statut actuel.
+- Routes réservées au rôle ADMIN (403 pour un vendeur, 401 sans compte). `GET /admin/stats` : vendeurs + annonces par statut + vues totales.
+- Page `/admin` : menu Modération (compteur) · Annonces · Vendeurs · Catégories · Journal ; 4 compteurs (en attente, actives, vendeurs inscrits, vues totales) ; tableau de la file (cartes sur mobile) avec **Valider en 1 clic** et Rejeter ; clic sur une ligne → aperçu complet (toutes les photos, description, vendeur) ; Rejeter → fenêtre avec les motifs (Photos floues ou absentes, Prix incohérent, Produit interdit ou contrefait, Description insuffisante, Doublon, Autre) + précision libre (obligatoire pour « Autre »). Après une décision, l'aperçu passe à l'annonce suivante.
+- « Annonces » : consultation par statut. « Vendeurs », « Catégories » : US-22 ; « Journal » : US-23.
+- Un vendeur qui ouvre `/admin` est renvoyé vers `/vendeur` avec un message.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).
