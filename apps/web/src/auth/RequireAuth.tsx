@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { Role } from '../lib/session';
 import { useAuth } from './AuthContext';
 import { AUTH_MESSAGES, HOME_BY_ROLE } from './messages';
@@ -17,14 +17,8 @@ export function RequireAuth({ role, children }: { role?: Role; children: ReactNo
       />
     );
   }
-  if (role && user.role !== role) {
-    return (
-      <main className="page">
-        <h1>Accès refusé</h1>
-        <p className="sub">Vous n’avez pas accès à cette page.</p>
-        <Link to={HOME_BY_ROLE[user.role]}>Retour à mon espace</Link>
-      </main>
-    );
-  }
+  // Mauvais rôle (ex. un vendeur sur /admin) : retour à son propre espace, avec un message.
+  if (role && user.role !== role)
+    return <Navigate to={HOME_BY_ROLE[user.role]} replace state={{ message: AUTH_MESSAGES.forbidden }} />;
   return <>{children}</>;
 }

@@ -117,7 +117,7 @@ describe('Compteur de vues (e2e, US-19)', () => {
     expect(mes.find((a: { id: string }) => a.id === id).vues).toBe(1);
     const [{ total }] = await db.query('SELECT sum(vues)::int AS total FROM annonces');
     const stats = (await http().get('/admin/stats').set('Authorization', `Bearer ${tokens.admin}`).expect(200)).body;
-    expect(stats.annonces).toEqual({ vuesTotal: total });
+    expect(stats.annonces.vuesTotal).toBe(total);
   });
 
   it('supprimer l’annonce efface ses traces de vues', async () => {

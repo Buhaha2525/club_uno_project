@@ -73,4 +73,20 @@ describe('loadConfig — stockage des photos (US-06)', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/WEB_PUBLIC_URL est obligatoire en production/);
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/API_PUBLIC_URL est obligatoire en production/);
   });
+
+  it('emails (US-21) : console par défaut, Brevo avec sa clé, console interdit en production', () => {
+    expect(loadConfig({}).mail).toEqual({
+      provider: 'console',
+      from: 'SecondTech Sn <notifications@secondtech.sn>',
+      brevoApiKey: undefined,
+    });
+    expect(loadConfig({ MAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'k', MAIL_FROM: 'X <x@y.sn>' }).mail).toEqual({
+      provider: 'brevo',
+      from: 'X <x@y.sn>',
+      brevoApiKey: 'k',
+    });
+    expect(() => loadConfig({ MAIL_PROVIDER: 'brevo' })).toThrow(/BREVO_API_KEY est obligatoire/);
+    expect(() => loadConfig({ MAIL_PROVIDER: 'sendgrid' })).toThrow(/MAIL_PROVIDER inconnu/);
+    expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/MAIL_PROVIDER=console est réservé au développement/);
+  });
 });
