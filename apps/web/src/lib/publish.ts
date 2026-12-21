@@ -41,7 +41,7 @@ const newRef = () =>
     ? crypto.randomUUID()
     : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
 
-const toError = (e: unknown): PublishError => {
+export const toPublishError = (e: unknown): PublishError => {
   if (!(e instanceof ApiError)) return new PublishError(PUBLISH_MESSAGES.generic, true);
   if (e.status === 0) return new PublishError(PUBLISH_MESSAGES.network, true);
   if (e.status === 400 || e.status === 413) {
@@ -108,6 +108,6 @@ export async function publishDraft(onProgress: (p: PublishProgress) => void = ()
       await save();
       throw new PublishError(e.fieldErrors.photos, true);
     }
-    throw toError(e);
+    throw toPublishError(e);
   }
 }

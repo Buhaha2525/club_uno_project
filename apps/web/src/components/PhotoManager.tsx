@@ -66,9 +66,18 @@ export async function preparePhotos(
 function usePreviews(photos: DraftPhoto[]) {
   const [urls, setUrls] = useState<Map<string, string>>(new Map());
   useEffect(() => {
-    const next = new Map(photos.map((p) => [p.id, URL.createObjectURL(p.blob)]));
+    // Photo déjà en ligne (modification, US-17) : sa vignette ; sinon une URL locale, libérée ensuite.
+    const locales: string[] = [];
+    const next = new Map(
+      photos.map((p) => {
+        if (p.preview) return [p.id, p.preview];
+        const u = URL.createObjectURL(p.blob);
+        locales.push(u);
+        return [p.id, u];
+      }),
+    );
     setUrls(next);
-    return () => next.forEach((u) => URL.revokeObjectURL(u));
+    return () => locales.forEach((u) => URL.revokeObjectURL(u));
   }, [photos]);
   return urls;
 }

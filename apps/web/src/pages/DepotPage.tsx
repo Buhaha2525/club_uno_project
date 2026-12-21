@@ -1,5 +1,6 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { PhotoManager } from '../components/PhotoManager';
 import { ensurePrincipale } from '../lib/photos';
@@ -22,7 +23,15 @@ import {
 } from '../lib/annonce';
 import { useCategories } from '../lib/categories';
 import { clearDraft, DraftPhoto, loadDraft, saveDraft } from '../lib/draft';
+import {
+  AnnonceDetail,
+  enregistrerModifications,
+  fetchPourModification,
+  MODIF_MESSAGES,
+  versFormulaire,
+} from '../lib/modifier';
 import { formatPhone } from '../lib/phone';
+import { PublishError, PublishProgress } from '../lib/publish';
 import { VILLES } from '../lib/villes';
 
 /** Délai entre la dernière frappe et l'écriture du brouillon (et écriture immédiate si on quitte la page). */
@@ -32,8 +41,18 @@ const isEmpty = (f: DepotForm, photos: DraftPhoto[]) => !photos.length && Object
 
 const phoneInput = (v: string) => (/^\s*(\+|00)/.test(v) ? v : formatPhone(v));
 
+/**
+ * Dépôt d'annonce en 3 étapes (US-04). Sur /modifier/:id (US-17), le même formulaire est pré-rempli
+ * avec l'annonce du vendeur, sans brouillon local, et « Enregistrer » envoie la modification.
+ */
 export function DepotPage() {
   const navigate = useNavigate();
+  const { id: editId } = useParams();
+  const edition = Boolean(editId);
+  const [origine, setOrigine] = useState<AnnonceDetail | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [envoi, setEnvoi] = useState<PublishProgress | null>(null);
+  const [saveError, setSaveError] = useState('');
   const { user } = useAuth();
   const categories = useCategories();
   const [form, setForm] = useState<DepotForm>(EMPTY_FORM);
@@ -47,8 +66,35 @@ export function DepotPage() {
   const latest = useRef({ form, photos, etape });
   latest.current = { form, photos, etape };
 
+  // Modification : l'annonce enregistrée remplit le formulaire (pas de brouillon local).
+  useEffect(() => {
+    if (!editId) return;
+    let alive = true;
+    fetchPourModification(editId)
+      .then((a) => {
+        if (!alive) return;
+        if (a.statut === 'VENDUE') return setLoadError(MODIF_MESSAGES.vendue);
+        const { form: f, photos: p } = versFormulaire(a);
+        setOrigine(a);
+        setForm(f);
+        setPhotos(p);
+        setLoaded(true);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        const introuvable = e instanceof ApiError && (e.status === 404 || e.status === 403 || e.status === 400);
+        setLoadError(
+          introuvable ? MODIF_MESSAGES.introuvable : e instanceof ApiError ? e.message : 'Chargement impossible.',
+        );
+      });
+    return () => {
+      alive = false;
+    };
+  }, [editId]);
+
   // Reprise du brouillon (onglet fermé, retour arrière depuis l'inscription…)
   useEffect(() => {
+    if (edition) return;
     let alive = true;
     loadDraft().then((d) => {
       if (!alive) return;
@@ -63,13 +109,13 @@ export function DepotPage() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [edition]);
 
   const flush = useCallback(() => {
-    if (!dirty.current) return;
+    if (!dirty.current || edition) return;
     dirty.current = false;
     void saveDraft({ ...latest.current, aPublier: false });
-  }, []);
+  }, [edition]);
 
   // Sauvegarde automatique à chaque modification
   useEffect(() => {
@@ -134,11 +180,25 @@ export function DepotPage() {
       goTo(step);
       return showErrors(step, validateStep(step, form, photos.length));
     }
+    if (edition) return enregistrer();
     dirty.current = false;
     await saveDraft({ form, photos, etape, aPublier: true });
     // Pas de compte demandé avant ce clic (CDC Épic 2) : la création se fait maintenant.
     if (!user) navigate('/inscription', { state: { depuisDepot: true, titreAnnonce: form.titre.trim() } });
     else navigate('/publication'); // vendeur déjà connecté : envoi immédiat (US-06)
+  };
+
+  const enregistrer = async () => {
+    setSaveError('');
+    try {
+      await enregistrerModifications(editId!, form, photos, setEnvoi);
+      dirty.current = false;
+      navigate('/vendeur', { state: { message: MODIF_MESSAGES.enregistree } });
+    } catch (e) {
+      setEnvoi(null);
+      setPhotos([...photos]); // les photos reçues pendant l'essai sont notées : pas de nouvel envoi
+      setSaveError(e instanceof PublishError ? e.message : 'L’enregistrement a échoué. Réessayez.');
+    }
   };
 
   const restart = async () => {
@@ -172,14 +232,49 @@ export function DepotPage() {
   const req = <span className="req">*</span>;
   const descLen = form.description.trim().length;
 
+  if (edition && !loaded)
+    return (
+      <>
+        <header className="appbar">
+          <Link to="/" className="logo">
+            SecondTech<span>Sn</span>
+          </Link>
+          <Link to="/vendeur" className="link-light-on-dark">
+            Mes annonces
+          </Link>
+        </header>
+        <main className="page">
+          {loadError ? (
+            <div className="empty">
+              <p role="alert">{loadError}</p>
+              <Link to="/vendeur" className="btn btn-primary">
+                Retour à mes annonces
+              </Link>
+            </div>
+          ) : (
+            <p className="hint" role="status">
+              Chargement de l’annonce…
+            </p>
+          )}
+        </main>
+      </>
+    );
+
+  const envoiLabel =
+    envoi?.etape === 'photos'
+      ? `Envoi des photos ${envoi.numero}/${envoi.total}…`
+      : envoi
+        ? 'Enregistrement…'
+        : 'Enregistrer les modifications';
+
   return (
     <form onSubmit={(e) => e.preventDefault()} noValidate>
       <header className="appbar">
         <Link to="/" className="logo">
           SecondTech<span>Sn</span>
         </Link>
-        <Link to="/" className="link-light-on-dark" onClick={flush}>
-          Fermer
+        <Link to={edition ? '/vendeur' : '/'} className="link-light-on-dark" onClick={flush}>
+          {edition ? 'Annuler' : 'Fermer'}
         </Link>
       </header>
 
@@ -189,7 +284,7 @@ export function DepotPage() {
             <span>
               Étape {etape + 1} sur {STEPS.length} · <strong>{STEPS[etape]}</strong>
             </span>
-            <span>Déposer une annonce</span>
+            <span>{edition ? 'Modifier l’annonce' : 'Déposer une annonce'}</span>
           </div>
           <div className="progress-bars" aria-hidden="true">
             {STEPS.map((s, i) => (
@@ -197,6 +292,20 @@ export function DepotPage() {
             ))}
           </div>
         </div>
+
+        {edition && (
+          <div className="info-band edit-band" role="note">
+            Toute modification renvoie l’annonce en modération : elle sera de nouveau visible après validation.
+          </div>
+        )}
+        {origine?.statut === 'REJETEE' && origine.motifRejet && (
+          <p className="ma-motif edit-band">Motif du refus : {origine.motifRejet}</p>
+        )}
+        {saveError && (
+          <div className="alert" role="alert">
+            {saveError}
+          </div>
+        )}
 
         {restored && (
           <div className="note" role="status">
@@ -221,7 +330,7 @@ export function DepotPage() {
                 maxLength={TITRE_MAX}
                 value={form.titre}
                 onChange={(e) => set('titre', e.target.value)}
-                autoFocus={!restored}
+                autoFocus={!restored && !edition}
                 {...aria('titre')}
               />,
               `${form.titre.trim().length}/${TITRE_MAX} caractères`,
@@ -485,6 +594,10 @@ export function DepotPage() {
           {etape < STEPS.length - 1 ? (
             <button type="button" className="btn btn-primary" onClick={next} disabled={preparing}>
               Continuer
+            </button>
+          ) : edition ? (
+            <button type="button" className="btn btn-accent" onClick={publish} disabled={!!envoi || preparing}>
+              {envoiLabel}
             </button>
           ) : (
             <button type="button" className="btn btn-accent" onClick={publish}>

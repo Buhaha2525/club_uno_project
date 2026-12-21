@@ -162,7 +162,7 @@ describe('<FichePage />', () => {
   it('aperçu du vendeur (annonce en attente) : bandeau d’explication, pas de barre de contact', async () => {
     reply = () => respond(200, annonce({ statut: 'EN_ATTENTE', apercu: true, publieeLe: null }));
     setup();
-    expect(await screen.findByRole('status')).toHaveTextContent('Aperçu : cette annonce attend la validation');
+    expect(await screen.findByRole('status')).toHaveTextContent('Aperçu — statut : En attente');
     expect(screen.queryByRole('button', { name: 'Contacter sur WhatsApp' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Publiée/)).not.toBeInTheDocument();
   });
