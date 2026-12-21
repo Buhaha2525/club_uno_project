@@ -15,6 +15,10 @@ import { VILLES } from '../../auth/villes';
 
 export const CATALOGUE = { limitDefaut: 20, limitMax: 48, prixMax: 100_000_000 } as const;
 
+/** Tris du catalogue (US-13) */
+export const TRIS = ['recent', 'prix_asc', 'prix_desc'] as const;
+export type Tri = (typeof TRIS)[number];
+
 /** Filtre d'état (US-11) : « occasion » = tous les états sauf Neuf. */
 export const ETATS_FILTRE = ['neuf', 'occasion'] as const;
 export type EtatFiltre = (typeof ETATS_FILTRE)[number];
@@ -99,6 +103,12 @@ export class QueryAnnoncesDto {
   @Transform(trimOrUndefined)
   @IsIn(VILLES as readonly string[], { message: 'Choisissez une ville dans la liste' })
   ville?: string;
+
+  /** Ordre : recent (par défaut, date de publication décroissante), prix_asc, prix_desc */
+  @IsOptional()
+  @Transform(trimOrUndefined)
+  @IsIn(TRIS, { message: 'Tri : recent, prix_asc ou prix_desc' })
+  sort?: Tri = 'recent';
 
   /** Mot-clé cherché dans le titre et la description (sans tenir compte des majuscules ni des accents) */
   @IsOptional()

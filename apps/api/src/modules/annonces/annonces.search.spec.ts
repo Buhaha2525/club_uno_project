@@ -1,7 +1,7 @@
 import { EtatProduit } from '../../common/enums';
 import { toCard } from './annonce.mapper';
 import { AnnoncesController } from './annonces.controller';
-import { AnnoncesService } from './annonces.service';
+import { AnnoncesService, ordreCatalogue } from './annonces.service';
 
 const row = {
   id: 'a1',
@@ -32,9 +32,10 @@ describe('toCard', () => {
 
 describe('AnnoncesService.search', () => {
   function setup(total: number) {
-    const db = {
-      query: jest.fn(async (sql: string, _params?: unknown[]) => (sql.includes('count(*)') ? [{ total }] : [row])),
-    };
+    const query = jest.fn(async (sql: string, _params?: unknown[]) =>
+      sql.includes('count(*)') ? [{ total }] : sql.includes('set_config') ? [] : [row],
+    );
+    const db = { query, transaction: jest.fn(async (fn: (m: unknown) => unknown) => fn({ query })) };
     return { db, service: new AnnoncesService(db as never, {} as never, {} as never) };
   }
 
@@ -42,6 +43,7 @@ describe('AnnoncesService.search', () => {
     const { db, service } = setup(45);
     const res = await service.search({ page: 2, limit: 20 });
     expect(res).toMatchObject({ page: 2, limit: 20, total: 45, hasMore: true });
+    expect(db.query.mock.calls.some(([q]) => q.includes('set_config'))).toBe(false); // sans mot-clé
     const [sql, params] = db.query.mock.calls[1];
     expect(sql).toContain(`a.statut = 'ACTIVE' AND u.statut = 'ACTIF'`);
     expect(sql).not.toContain('telephone');
@@ -49,13 +51,23 @@ describe('AnnoncesService.search', () => {
     expect((await setup(40).service.search({ page: 2, limit: 20 })).hasMore).toBe(false);
   });
 
-  it('filtre catégorie et mot-clé (les jokers % et _ tapés sont pris à la lettre)', async () => {
+  it('mot-clé (US-12) : seuil de similarité, chaque mot exact ou approché, exacts d’abord', async () => {
     const { db, service } = setup(1);
-    await service.search({ page: 1, limit: 20, categorie: 'ordinateurs-portables', q: 'Écran 100%_' });
-    const [sql, params] = db.query.mock.calls[0];
+    await service.search({ page: 1, limit: 20, categorie: 'ordinateurs-portables', q: 'Elitbook  840 100%_' });
+    const [setCfg, cfgParams] = db.query.mock.calls[0];
+    expect(setCfg).toContain(`set_config('pg_trgm.strict_word_similarity_threshold', $1, true)`);
+    expect(cfgParams).toEqual(['0.4']);
+    const [sql, params] = db.query.mock.calls[2];
     expect(sql).toContain('c.slug = $1');
-    expect(sql).toContain('LIKE immutable_unaccent($2)');
-    expect(params).toEqual(['ordinateurs-portables', '%écran 100\\%\\_%']);
+    expect(sql).toContain(
+      `(immutable_unaccent(lower(a.titre || ' ' || a.description)) LIKE '%' || immutable_unaccent($2) || '%' OR immutable_unaccent($3) <<% immutable_unaccent(lower(a.titre)))`,
+    );
+    // « 840 » : trop court pour l'approximation, cherché tel quel
+    expect(sql).toContain(
+      `AND (immutable_unaccent(lower(a.titre || ' ' || a.description)) LIKE '%' || immutable_unaccent($4) || '%')`,
+    );
+    expect(sql).toMatch(/ORDER BY \(.+\)::int \+ \(.+\)::int \+ \(.+\)::int DESC, a\.publiee_le DESC/s);
+    expect(params).toEqual(['ordinateurs-portables', 'elitbook', 'elitbook', '840', '100\\%\\_', '100%_', 20, 0]);
   });
 
   it('US-11 : état, fourchette de prix et ville combinés en ET', async () => {
@@ -71,5 +83,17 @@ describe('AnnoncesService.search', () => {
   it('le contrôleur transmet les paramètres', async () => {
     const { service } = setup(1);
     await expect(new AnnoncesController(service).search({ page: 1, limit: 20 })).resolves.toMatchObject({ total: 1 });
+  });
+});
+
+describe('ordreCatalogue (US-13)', () => {
+  const recent = 'a.publiee_le DESC NULLS LAST, a.created_at DESC, a.id DESC';
+  it('plus récent par défaut, pertinence d’abord avec un mot-clé', () => {
+    expect(ordreCatalogue()).toBe(recent);
+    expect(ordreCatalogue('recent', 'X')).toBe(`X DESC, ${recent}`);
+  });
+  it('prix croissant / décroissant, puis la plus récente à prix égal ; la pertinence ne passe pas devant le prix', () => {
+    expect(ordreCatalogue('prix_asc', 'X')).toBe(`a.prix ASC, ${recent}`);
+    expect(ordreCatalogue('prix_desc')).toBe(`a.prix DESC, ${recent}`);
   });
 });

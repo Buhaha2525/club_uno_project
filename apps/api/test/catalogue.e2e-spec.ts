@@ -239,4 +239,129 @@ describe('Catalogue public (e2e, US-10)', () => {
       expect(await err('ville=Paris')).toEqual({ ville: 'Choisissez une ville dans la liste' });
     });
   });
+
+  describe('US-12 · recherche par mot-clé', () => {
+    beforeEach(async () => {
+      const v = await vendeur('771234567');
+      const tel = 'telephones-et-tablettes';
+      await annonce(v, { titre: 'iPhone 12 128 Go bleu', categorie: tel, heuresAvant: 5 });
+      await annonce(v, { titre: 'iPhone 11 64 Go', categorie: tel, heuresAvant: 1 });
+      await annonce(v, { titre: 'HP EliteBook 840 G6', ville: 'Dakar' });
+      await annonce(v, { titre: 'Tecno Camon 20 Pro', categorie: tel });
+      await annonce(v, { titre: 'Xiaomi Redmi Note 12', categorie: tel });
+      await annonce(v, {
+        titre: 'Imprimante Epson EcoTank',
+        categorie: 'imprimantes-et-peripheriques',
+        description: 'Imprimante neuve, livrée avec câble. Elle peut imprimer depuis un téléphone en Wi-Fi.',
+      });
+      await annonce(v, { titre: 'MacBook Air M1', ville: 'Dakar' });
+      await annonce(v, { titre: 'Samsung Galaxy A54', categorie: tel, statut: 'EN_ATTENTE' });
+    });
+    const titres = async (q: string, extra = '') =>
+      (
+        await http()
+          .get(`/annonces?q=${encodeURIComponent(q)}${extra}`)
+          .expect(200)
+      ).body.items.map((a: { titre: string }) => a.titre);
+
+    it('jeu d’essai de la carte', async () => {
+      // « iphon », « Iphone » : les deux iPhone ; « IPHONE 12 » : seulement l'iPhone 12
+      expect((await titres('iphon')).sort()).toEqual(['iPhone 11 64 Go', 'iPhone 12 128 Go bleu']);
+      expect((await titres('Iphone')).sort()).toEqual(['iPhone 11 64 Go', 'iPhone 12 128 Go bleu']);
+      expect(await titres('IPHONE 12')).toEqual(['iPhone 12 128 Go bleu']);
+      // sans accent → trouve « téléphone » dans la description (et pas les iPhone par ressemblance)
+      expect(await titres('telephone')).toEqual(['Imprimante Epson EcoTank']);
+      expect(await titres('TÉLÉPHONE')).toEqual(['Imprimante Epson EcoTank']);
+      expect(await titres('macbook m3 ziguinchor')).toEqual([]);
+    });
+
+    it('fautes simples tolérées dans le titre, sans bruit sur les mots courts', async () => {
+      expect(await titres('elitbook')).toEqual(['HP EliteBook 840 G6']);
+      expect(await titres('elitebok')).toEqual(['HP EliteBook 840 G6']);
+      expect(await titres('techno')).toEqual(['Tecno Camon 20 Pro']);
+      expect(await titres('xiomi')).toEqual(['Xiaomi Redmi Note 12']);
+      expect(await titres('imprimente epson')).toEqual(['Imprimante Epson EcoTank']);
+      expect(await titres('macbok')).toEqual(['MacBook Air M1']);
+      expect(await titres('m3')).toEqual([]); // trop court : cherché tel quel seulement
+      expect(await titres('samsung')).toEqual([]); // l'annonce Samsung est en attente
+    });
+
+    it('les annonces où le mot est trouvé tel quel passent avant celles trouvées malgré une faute', async () => {
+      // « iphone 12 » : l'iPhone 12 (2 mots exacts) avant l'iPhone 11, pourtant plus récent
+      const v = (await db.query(`SELECT id FROM users LIMIT 1`))[0].id;
+      await annonce(v, { titre: 'Coque iPhon 12 (faute du vendeur)', heuresAvant: 0 });
+      const res = await titres('iphone 12');
+      expect(res[0]).toBe('iPhone 12 128 Go bleu');
+      expect(res).toContain('Coque iPhon 12 (faute du vendeur)');
+    });
+
+    it('se combine avec les filtres (US-11)', async () => {
+      expect(await titres('macbook', '&ville=Dakar')).toEqual(['MacBook Air M1']);
+      expect(await titres('macbook', `&ville=${encodeURIComponent('Thiès')}`)).toEqual([]);
+      expect((await titres('iphone', '&categorie=telephones-et-tablettes')).length).toBe(2);
+      const res = await http().get('/annonces?q=iphon&limit=1').expect(200);
+      expect(res.body).toMatchObject({ total: 2, hasMore: true });
+    });
+  });
+
+  describe('US-13 · tri', () => {
+    beforeEach(async () => {
+      const v = await vendeur('771234567');
+      // 23 annonces avec beaucoup d'égalités : 4 prix seulement, et des dates identiques.
+      for (let i = 0; i < 23; i++)
+        await annonce(v, {
+          titre: `Annonce ${i}`,
+          prix: [50000, 10000, 50000, 90000][i % 4],
+          heuresAvant: Math.floor(i / 3),
+        });
+      await annonce(v, { titre: 'En attente', prix: 1, statut: 'EN_ATTENTE' });
+      // Dates exactement égales par groupes de 3 : seul l'identifiant peut départager.
+      await db.query(`UPDATE annonces SET publiee_le = date_trunc('hour', publiee_le) WHERE publiee_le IS NOT NULL`);
+    });
+    type Card = { id: string; titre: string; prix: number; publieeLe: string };
+    const toutesLesPages = async (qs: string) => {
+      const out: Card[] = [];
+      for (let page = 1; page <= 10; page++) {
+        const res = await http().get(`/annonces?limit=5&page=${page}${qs}`).expect(200);
+        out.push(...res.body.items);
+        if (!res.body.hasMore) break;
+      }
+      return out;
+    };
+    const date = (c: Card) => new Date(c.publieeLe).getTime();
+
+    it.each([
+      ['', (a: Card, b: Card) => date(b) - date(a)],
+      ['&sort=recent', (a: Card, b: Card) => date(b) - date(a)],
+      ['&sort=prix_asc', (a: Card, b: Card) => a.prix - b.prix || date(b) - date(a)],
+      ['&sort=prix_desc', (a: Card, b: Card) => b.prix - a.prix || date(b) - date(a)],
+    ])('%s : bon ordre sur toutes les pages, aucune annonce en double ni oubliée', async (qs, cmp) => {
+      const all = await toutesLesPages(qs);
+      expect(all).toHaveLength(23);
+      expect(new Set(all.map((a) => a.id)).size).toBe(23);
+      for (let i = 1; i < all.length; i++) expect(cmp(all[i - 1], all[i])).toBeLessThanOrEqual(0);
+      // ordre identique d'une requête à l'autre (départage stable)
+      expect((await toutesLesPages(qs)).map((a) => a.id)).toEqual(all.map((a) => a.id));
+    });
+
+    it('prix croissant : moins chères d’abord, la plus récente à prix égal ; se combine avec filtres et mot-clé', async () => {
+      const all = await toutesLesPages('&sort=prix_asc');
+      expect(all.slice(0, 6).map((a) => a.prix)).toEqual([10000, 10000, 10000, 10000, 10000, 10000]);
+      expect(all[0].titre).toBe('Annonce 1'); // la plus récente des annonces à 10 000
+      expect(
+        await db.query(`SELECT count(DISTINCT publiee_le)::int AS n FROM annonces WHERE statut = 'ACTIVE'`),
+      ).toEqual([{ n: 8 }]);
+      expect(all.at(-1)!.prix).toBe(90000);
+      const filtre = await toutesLesPages('&sort=prix_desc&prixMax=50000&q=annonce');
+      expect(filtre).toHaveLength(18);
+      expect(filtre[0].prix).toBe(50000);
+      expect(filtre.at(-1)!.prix).toBe(10000);
+    });
+
+    it('tri inconnu → 400 en français', async () => {
+      expect((await http().get('/annonces?sort=prix').expect(400)).body.errors).toEqual({
+        sort: 'Tri : recent, prix_asc ou prix_desc',
+      });
+    });
+  });
 });

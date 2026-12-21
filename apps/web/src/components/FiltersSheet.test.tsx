@@ -66,12 +66,13 @@ describe('<FiltersSheet />', () => {
       prixMax: '150000',
       ville: 'Dakar',
       q: 'iphone',
+      sort: 'recent',
     });
   });
 
   it('fourchette inversée : message, bouton bloqué ; « Réinitialiser » vide tout sauf le mot-clé', async () => {
     const user = userEvent.setup();
-    const { onApply } = setup({ ...EMPTY_FILTERS, q: 'iphone', ville: 'Thiès', prixMin: '150000' });
+    const { onApply } = setup({ ...EMPTY_FILTERS, q: 'iphone', ville: 'Thiès', prixMin: '150000', sort: 'prix_asc' });
     await user.type(screen.getByLabelText('Prix maximum'), '50000');
     expect(screen.getByRole('alert')).toHaveTextContent('Le prix maximum doit être supérieur ou égal au prix minimum');
     expect(screen.getByRole('button', { name: 'Voir les résultats' })).toBeDisabled();
@@ -80,7 +81,7 @@ describe('<FiltersSheet />', () => {
     expect(screen.getByLabelText('Prix minimum')).toHaveValue('');
     expect(screen.getByRole('radio', { name: 'Tous' })).toHaveAttribute('aria-checked', 'true');
     await user.click(await screen.findByRole('button', { name: 'Voir les 12 résultats' }));
-    expect(onApply).toHaveBeenCalledWith({ ...EMPTY_FILTERS, q: 'iphone' });
+    expect(onApply).toHaveBeenCalledWith({ ...EMPTY_FILTERS, q: 'iphone', sort: 'prix_asc' }); // « Réinitialiser » garde le mot-clé et le tri
   });
 
   it('se ferme avec Échap, la croix ou un appui à côté ; le focus reste dans le panneau et revient ensuite', async () => {

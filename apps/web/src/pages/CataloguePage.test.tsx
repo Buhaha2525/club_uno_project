@@ -189,4 +189,28 @@ describe('<CataloguePage />', () => {
     expect(screen.queryByRole('list', { name: 'Filtres actifs' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Filtres' })).toBeInTheDocument();
   });
+
+  it('US-13 : liste « Trier » à côté de Filtres ; tri dans l’adresse, combiné aux filtres, gardé par « Tout effacer »', async () => {
+    annonces = () => respond(200, pageOf(1, 2, 2));
+    const user = userEvent.setup();
+    setup('/?ville=Dakar&q=hp');
+    await screen.findByText('Annonce 1');
+    const tri = screen.getByRole('combobox', { name: 'Trier les annonces' });
+    expect(tri).toHaveValue('recent');
+    expect(
+      within(tri)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Plus récent', 'Prix croissant', 'Prix décroissant']);
+    await user.selectOptions(tri, 'prix_asc');
+    expect(screen.getByTestId('url')).toHaveTextContent('/?ville=Dakar&q=hp&sort=prix_asc');
+    await waitFor(() => expect(calls.at(-1)).toMatch(/limit=20&ville=Dakar&q=hp&sort=prix_asc$/));
+    expect(screen.queryByRole('button', { name: /Retirer le filtre Prix/ })).not.toBeInTheDocument(); // le tri n'est pas une chip
+
+    await user.click(screen.getByRole('button', { name: 'Tout effacer' }));
+    expect(screen.getByTestId('url')).toHaveTextContent(/^\/\?sort=prix_asc$/);
+    expect(screen.getByRole('combobox', { name: 'Trier les annonces' })).toHaveValue('prix_asc');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Trier les annonces' }), 'recent');
+    expect(screen.getByTestId('url')).toHaveTextContent(/^\/$/);
+  });
 });

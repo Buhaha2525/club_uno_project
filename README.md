@@ -222,6 +222,18 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Accueil : bouton « Filtres » (avec le nombre de filtres actifs) qui ouvre un panneau montant du bas de l'écran : catégorie, état Tous / Neuf / Occasion, prix min / max (clavier numérique), ville. Le bouton « Voir les 4 résultats » compte les annonces pendant qu'on choisit ; « Réinitialiser » vide le panneau. Le panneau se ferme avec Échap, la croix ou un appui à côté, et garde le focus clavier.
 - Filtres actifs en chips au-dessus de la grille (« × » pour en retirer un) + « Tout effacer ». Ils sont dans l'adresse (`/?categorie=…&etat=occasion&prixMin=…&prixMax=…&ville=Dakar`) : un lien partagé par WhatsApp redonne les mêmes résultats ; une valeur inconnue dans un lien est ignorée.
 
+### US-12 — Recherche par mot-clé tolérante aux fautes
+
+- `GET /annonces?q=…` : chaque mot est cherché dans le titre et la description, sans majuscules ni accents ; pour les mots de 4 lettres et plus, une petite faute est tolérée dans le titre (`strict_word_similarity ≥ 0,40`, pg_trgm). Les annonces où les mots sont trouvés tels quels passent en premier. Se combine avec les filtres (US-11).
+- Nouvel index `idx_annonces_trgm` (migration `AddAnnoncesTitreTrgm`) ; avec `idx_annonces_recherche`, PostgreSQL les combine (`BitmapOr`).
+- Seuil réglé sur un jeu d'essai de 40 titres et 60 recherches, plus `EXPLAIN ANALYZE` sur 50 000 annonces : voir [`docs/recherche-seuil.md`](docs/recherche-seuil.md).
+- Accueil : recherche lancée par « Entrée / Rechercher » du clavier mobile, mot-clé en chip « « iphone » × », écran « Aucune annonce ne correspond à votre recherche » + conseil + « Réinitialiser les filtres ».
+
+### US-13 — Tri du catalogue
+
+- `GET /annonces?sort=` : `recent` (par défaut, date de publication décroissante ; avec un mot-clé, les annonces où les mots sont trouvés tels quels d'abord), `prix_asc`, `prix_desc`. À prix égal, la plus récente d'abord, puis l'identifiant : l'ordre est complet, la pagination ne saute ni ne répète aucune annonce. Tri inconnu → 400.
+- Accueil : liste « Trier : Plus récent / Prix croissant / Prix décroissant » à côté du bouton Filtres (barre sous les catégories). Le tri est dans l'adresse (`&sort=prix_asc`, absent pour « Plus récent »), se combine avec filtres et recherche, et reste en place après « Tout effacer ».
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -1099,3 +1099,62 @@ a.btn {
 .sheet-actions .btn-primary {
   flex: 1;
 }
+.search-bar svg {
+  flex: none; /* sinon le champ de saisie écrase la loupe à 0 px */
+}
+.search-bar input {
+  min-width: 0;
+}
+
+/* ---------- Barre Filtres + Tri (US-13) ---------- */
+.catalogue-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.catalogue-toolbar .filters-btn {
+  border: 1.5px solid var(--line);
+  min-height: 40px;
+}
+.sort-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.sort-select span {
+  white-space: nowrap;
+}
+.sort-select select {
+  min-width: 0;
+  max-width: 100%;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 14px;
+  min-height: 40px;
+  padding: 0 8px;
+}
+@media (max-width: 340px) {
+  .sort-select span {
+    display: none; /* très petits écrans : la liste suffit (elle garde son nom accessible) */
+  }
+}
+/* Très petits écrans (≤ 340 px) : le logo se raccourcit pour laisser « Déposer une annonce » en entier */
+@media (max-width: 340px) {
+  .site-header .logo span {
+    display: none;
+  }
+  .site-header .logo {
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
