@@ -1771,3 +1771,68 @@ a,
     font-size: 24px;
   }
 }
+/* Cycle de vie des annonces (US-18) */
+button.btn-mini {
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn-mini:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.btn-mini-danger {
+  color: #c0392b;
+}
+.btn-mini.btn-danger {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
+}
+.ma-confirm {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fdecea;
+  color: #7b241c;
+  font-size: 13px;
+}
+.ma-confirm .ma-actions {
+  margin-top: 8px;
+}
+.ma-erreur {
+  color: #c0392b;
+  font-size: 13px;
+  margin-top: 6px !important;
+}
+.toast.toast-fixed {
+  position: fixed;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 30;
+  max-width: calc(100% - 32px);
+  width: max-content;
+  text-align: center;
+  font-size: 14px;
+  padding: 10px 14px;
+}
+/* Actions sur toute la largeur de la carte (US-18) : deux lignes au plus sur un téléphone */
+.vendeur .mes-annonces-item {
+  flex-wrap: wrap;
+}
+.vendeur .mes-annonces-item > .ma-actions,
+.vendeur .mes-annonces-item > .ma-confirm,
+.vendeur .mes-annonces-item > .ma-erreur {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+.vendeur .mes-annonces-item > .ma-actions {
+  gap: 6px;
+}
+.vendeur .mes-annonces-item > .ma-actions .btn-mini {
+  padding: 0 10px;
+}
+.toast.toast-fixed {
+  pointer-events: none;
+}
+.vendeur {
+  padding-bottom: 72px;
+}

@@ -4,12 +4,17 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { AuthUser } from '../../common/auth/auth-user';
-import { AnnonceStatut, Role, UserStatut } from '../../common/enums';
+import { AdminAction, AdminEntite, AnnonceStatut, Role, UserStatut } from '../../common/enums';
+import { AdminLog } from '../admin-logs/admin-log.entity';
+import { User } from '../users/user.entity';
+import { ACTION_FAITE, ActionStatut, transition } from './annonce-status';
+import { StatutChangeDto } from './dto/statut.dto';
 import { CategoriesService } from '../categories/categories.service';
 import { PHOTO_STORAGE, PhotoStorage } from '../uploads/photo-storage';
 import { CardRow, PublicRow, thumb, toCard, toPublicDetail } from './annonce.mapper';
@@ -38,6 +43,7 @@ export const PHOTO_NOT_RECEIVED = 'Une photo n’a pas été reçue par le serve
 export const ANNONCE_MESSAGES = {
   notFound: 'Annonce introuvable.',
   forbidden: 'Vous ne pouvez modifier que vos propres annonces.',
+  supprimee: 'Annonce supprimée.',
   vendue: 'Une annonce vendue ne peut plus être modifiée.',
   empty: 'Aucune modification envoyée.',
   doublePhoto: 'La même photo est envoyée deux fois',
@@ -59,6 +65,8 @@ const invalid = (errors: Record<string, string>) =>
 
 @Injectable()
 export class AnnoncesService {
+  private readonly logger = new Logger(AnnoncesService.name);
+
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     private readonly categories: CategoriesService,
@@ -316,6 +324,72 @@ export class AnnoncesService {
       }
     });
     return this.getMine(vendeurId, id);
+  }
+
+  /**
+   * POST /annonces/:id/statut (US-18) : vendue, archiver, réactiver, selon le diagramme d'états
+   * (annonce-status.ts). Propriétaire uniquement ; toute autre transition → 400 avec un message clair.
+   */
+  async changeStatut(vendeurId: string, id: string, action: ActionStatut): Promise<StatutChangeDto> {
+    return this.db.transaction(async (m) => {
+      // Verrou : une modération ou une modification simultanée ne se croise pas avec le changement.
+      const annonce = await m.getRepository(Annonce).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!annonce) throw annonceNotFound();
+      if (annonce.vendeurId !== vendeurId)
+        throw new ForbiddenException({ code: 'ANNONCE_FORBIDDEN', message: ANNONCE_MESSAGES.forbidden });
+      const t = transition(annonce.statut, action);
+      if (!t.ok) throw new BadRequestException({ code: 'ANNONCE_TRANSITION_INVALIDE', message: t.message });
+
+      const set: Partial<Annonce> = { statut: t.vers };
+      if (t.vers === AnnonceStatut.VENDUE) set.vendueLe = new Date();
+      // Réactivée : repasse en modération, sans motif de refus d'avant.
+      if (t.vers === AnnonceStatut.EN_ATTENTE) set.motifRejet = null;
+      await m.getRepository(Annonce).update({ id }, set);
+      return { id, statut: t.vers, message: ACTION_FAITE[action] };
+    });
+  }
+
+  /**
+   * DELETE /annonces/:id (US-18) : suppression définitive, par son vendeur ou un admin (journalisée).
+   * Les photos partent avec l'annonce (cascade) ; les fichiers sont ensuite effacés du stockage. Un échec
+   * du stockage n'annule pas la suppression : il est seulement journalisé (fichier orphelin à nettoyer).
+   */
+  async remove(user: AuthUser, id: string): Promise<void> {
+    const admin = user.role === Role.ADMIN;
+    const publicIds = await this.db.transaction(async (m) => {
+      const annonce = await m.getRepository(Annonce).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!annonce) throw annonceNotFound();
+      if (annonce.vendeurId !== user.id && !admin)
+        throw new ForbiddenException({ code: 'ANNONCE_FORBIDDEN', message: ANNONCE_MESSAGES.forbidden });
+      const photos = await m.getRepository(Photo).find({ where: { annonceId: id } });
+      await m.getRepository(Annonce).delete({ id });
+
+      if (annonce.vendeurId !== user.id) {
+        const a = await m.getRepository(User).findOne({ where: { id: user.id } });
+        await m.getRepository(AdminLog).insert({
+          adminId: user.id,
+          adminNom: a ? `${a.prenom} ${a.nom}` : 'Admin',
+          action: AdminAction.ANNONCE_SUPPRIMEE,
+          entite: AdminEntite.ANNONCE,
+          entiteId: id,
+          details: { titre: annonce.titre, vendeurId: annonce.vendeurId, statut: annonce.statut },
+        });
+      }
+      // Une photo encore utilisée par une autre annonce n'est pas effacée.
+      const ids = photos.map((p) => p.publicId);
+      const encore: Array<{ public_id: string }> = ids.length
+        ? await m.query('SELECT DISTINCT public_id FROM photos WHERE public_id = ANY($1)', [ids])
+        : [];
+      const gardees = new Set(encore.map((r) => r.public_id));
+      return ids.filter((p) => !gardees.has(p));
+    });
+
+    if (publicIds.length)
+      await this.storage
+        .remove(publicIds)
+        .catch((e: Error) =>
+          this.logger.warn(`Annonce ${id} supprimée, mais pas ses photos (${publicIds.join(', ')}) : ${e.message}`),
+        );
   }
 
   /**

@@ -68,3 +68,26 @@ export const modifiable = (a: Pick<MonAnnonce, 'statut'>) => a.statut !== 'VENDU
 export const ficheVendeur = (a: Pick<MonAnnonce, 'id' | 'slug'>) => ficheUrl(a);
 
 export const fetchMesAnnonces = () => api<MonAnnonce[]>('/vendeur/annonces');
+
+/** Cycle de vie (US-18), même diagramme d'états que l'API (annonce-status.ts). */
+export type ActionStatut = 'vendue' | 'archiver' | 'reactiver';
+
+export const ACTIONS: Record<ActionStatut, { label: string; depuis: Statut[]; vers: Statut }> = {
+  vendue: { label: 'Marquer vendu', depuis: ['ACTIVE'], vers: 'VENDUE' },
+  archiver: { label: 'Archiver', depuis: ['ACTIVE', 'VENDUE'], vers: 'ARCHIVEE' },
+  reactiver: { label: 'Réactiver', depuis: ['ARCHIVEE'], vers: 'EN_ATTENTE' },
+};
+
+/** Boutons affichés pour une annonce : seulement les actions possibles depuis son statut. */
+export const actionsPossibles = (statut: Statut) =>
+  (Object.keys(ACTIONS) as ActionStatut[]).filter((a) => ACTIONS[a].depuis.includes(statut));
+
+export const ACTION_MESSAGES = {
+  supprimee: 'Annonce supprimée.',
+  echec: 'L’action n’a pas abouti. Réessayez.',
+};
+
+export const changerStatut = (id: string, action: ActionStatut) =>
+  api<{ id: string; statut: Statut; message: string }>(`/annonces/${id}/statut`, { method: 'POST', json: { action } });
+
+export const supprimerAnnonce = (id: string) => api<void>(`/annonces/${id}`, { method: 'DELETE' });

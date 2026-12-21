@@ -268,6 +268,16 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - « Modifier » (`/modifier/:id`, sauf annonce vendue) : le formulaire de dépôt pré-rempli, sans brouillon local ; seules les nouvelles photos sont envoyées ; `PATCH /annonces/:id` renvoie l'annonce en attente et efface le motif.
 - Marquer vendu, archiver, réactiver, supprimer : US-18.
 
+### US-18 — Marquer vendu, archiver, réactiver, supprimer
+
+- `POST /annonces/:id/statut` `{ "action": "vendue" | "archiver" | "reactiver" }`, propriétaire uniquement. Diagramme d'états dans `annonces/annonce-status.ts` (testé pour chaque statut × action) :
+  - vendue : Active → Vendue (date de vente notée) ; retirée du catalogue, la fiche garde son adresse avec « VENDU » ;
+  - archiver : Active ou Vendue → Archivée ; visible seulement par le vendeur ;
+  - réactiver : Archivée → En attente (repasse en modération, motif effacé) ;
+  - toute autre transition → 400 `ANNONCE_TRANSITION_INVALIDE` avec un message clair (ex. « Seule une annonce en ligne peut être marquée comme vendue. »).
+- `DELETE /annonces/:id` → 204 : suppression définitive par son vendeur ou un admin (journalisée `ANNONCE_SUPPRIMEE` dans `admin_logs`). Les photos partent avec l'annonce ; les fichiers sont ensuite effacés du stockage (local : disque ; Cloudinary : API d'administration, `invalidate=true`). Un échec du stockage n'annule pas la suppression : il est journalisé.
+- Espace vendeur : boutons selon le statut (Active → Marquer vendu, Archiver ; Vendue → Archiver ; Archivée → Réactiver), « Supprimer » avec confirmation (« Confirmer la suppression » / « Annuler »), message après chaque action.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

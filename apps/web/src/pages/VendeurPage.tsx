@@ -4,6 +4,11 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { prixFcfa } from '../lib/format';
 import {
+  ACTION_MESSAGES,
+  ActionStatut,
+  ACTIONS,
+  actionsPossibles,
+  changerStatut,
   compter,
   fetchMesAnnonces,
   ficheVendeur,
@@ -13,6 +18,7 @@ import {
   ONGLETS,
   ongletDepuis,
   STATUTS,
+  supprimerAnnonce,
   vuesLabel,
 } from '../lib/vendeur';
 
@@ -23,7 +29,13 @@ const Oeil = () => (
   </svg>
 );
 
-/** Espace vendeur (US-17) : toutes mes annonces, leur statut, par onglet. Actions de statut : US-18. */
+/** Durée d'affichage du message de confirmation après une action. */
+export const NOTICE_MS = 5000;
+
+/**
+ * Espace vendeur (US-17) : toutes mes annonces, leur statut, par onglet.
+ * Cycle de vie (US-18) : marquer vendu, archiver, réactiver, supprimer (avec confirmation).
+ */
 export function VendeurPage() {
   const { user, signOut } = useAuth();
   const state = (useLocation().state ?? {}) as { bienvenue?: boolean; message?: string };
@@ -31,6 +43,57 @@ export function VendeurPage() {
   const onglet = ongletDepuis(params.get('onglet'));
   const [annonces, setAnnonces] = useState<MonAnnonce[] | null>(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
+  const [notice, setNotice] = useState('');
+  const annuler = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(''), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
+  useEffect(() => {
+    if (confirmId) annuler.current?.focus();
+  }, [confirmId]);
+
+  /** Lance une action sur une annonce : un seul envoi à la fois, erreur affichée sur la ligne. */
+  const agir = async (id: string, fn: () => Promise<void>) => {
+    setBusy(id);
+    setRowError(null);
+    try {
+      await fn();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        // Supprimée ailleurs (autre appareil, admin) : on la retire de la liste.
+        setAnnonces((l) => l?.filter((a) => a.id !== id) ?? l);
+        setNotice(e.message);
+      } else setRowError({ id, message: e instanceof Error ? e.message : ACTION_MESSAGES.echec });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const changer = (a: MonAnnonce, action: ActionStatut) =>
+    agir(a.id, async () => {
+      const r = await changerStatut(a.id, action);
+      setAnnonces(
+        (l) =>
+          l?.map((x) =>
+            x.id === a.id ? { ...x, statut: r.statut, motifRejet: r.statut === 'EN_ATTENTE' ? null : x.motifRejet } : x,
+          ) ?? l,
+      );
+      setNotice(r.message);
+    });
+
+  const supprimer = (a: MonAnnonce) =>
+    agir(a.id, async () => {
+      await supprimerAnnonce(a.id);
+      setConfirmId(null);
+      setAnnonces((l) => l?.filter((x) => x.id !== a.id) ?? l);
+      setNotice(ACTION_MESSAGES.supprimee);
+    });
 
   const load = useCallback(() => {
     setError('');
@@ -143,6 +206,38 @@ export function VendeurPage() {
                     </span>
                   </p>
                   {a.statut === 'REJETEE' && a.motifRejet && <p className="ma-motif">Motif : {a.motifRejet}</p>}
+                </div>
+                {rowError?.id === a.id && (
+                  <p className="ma-erreur" role="alert">
+                    {rowError.message}
+                  </p>
+                )}
+                {confirmId === a.id ? (
+                  <div className="ma-confirm" role="group" aria-labelledby={`conf-${a.id}`}>
+                    <p id={`conf-${a.id}`}>
+                      Supprimer définitivement cette annonce et ses photos ? Cette action est irréversible.
+                    </p>
+                    <div className="ma-actions">
+                      <button
+                        type="button"
+                        className="btn-mini btn-danger"
+                        onClick={() => supprimer(a)}
+                        disabled={busy === a.id}
+                      >
+                        {busy === a.id ? 'Suppression…' : 'Confirmer la suppression'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-mini"
+                        ref={annuler}
+                        onClick={() => setConfirmId(null)}
+                        disabled={busy === a.id}
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                   <div className="ma-actions">
                     <Link to={ficheVendeur(a)} className="btn-mini">
                       Voir la fiche
@@ -152,12 +247,40 @@ export function VendeurPage() {
                         Modifier
                       </Link>
                     )}
+                    {actionsPossibles(a.statut).map((action) => (
+                      <button
+                        key={action}
+                        type="button"
+                        className="btn-mini"
+                        onClick={() => changer(a, action)}
+                        disabled={busy === a.id}
+                      >
+                        {ACTIONS[action].label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="btn-mini btn-mini-danger"
+                      onClick={() => {
+                        setRowError(null);
+                        setConfirmId(a.id);
+                      }}
+                      disabled={busy === a.id}
+                      aria-label={`Supprimer « ${a.titre} »`}
+                    >
+                      Supprimer
+                    </button>
                   </div>
-                </div>
+                )}
               </li>
             ))}
           </ul>
         </section>
+        {notice && (
+          <p className="toast toast-fixed" role="status">
+            {notice}
+          </p>
+        )}
       </main>
     </>
   );

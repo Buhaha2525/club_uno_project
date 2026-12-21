@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cloudinarySign, CloudinaryPhotoStorage, detectImageType, LocalPhotoStorage } from './photo-storage';
@@ -118,5 +118,50 @@ describe('CloudinaryPhotoStorage', () => {
     await expect(storage.verify(USER, reponse(autre))).resolves.toBeNull();
     await expect(storage.verify(USER, reponse(`secondtech/annonces/${USER}/../x`))).resolves.toBeNull();
     await expect(storage.verify(USER, reponse(`secondtech/annonces/${USER}/a b`))).resolves.toBeNull();
+  });
+});
+
+describe('suppression des photos (US-18)', () => {
+  it('local : supprime les fichiers du vendeur, ignore le reste et les fichiers déjà absents', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'photos-'));
+    const storage = new LocalPhotoStorage(dir, 'http://localhost:3000');
+    const p = await storage.save(USER, { buffer: JPEG, size: JPEG.length, mimetype: 'image/jpeg' });
+    await storage.remove([p.publicId, 'annonces/seed/0.jpg', '../../etc/passwd']);
+    expect(existsSync(join(dir, p.publicId))).toBe(false);
+    await expect(storage.remove([p.publicId])).resolves.toBeUndefined();
+  });
+
+  it('Cloudinary : DELETE signé par l’API d’administration, 100 photos par appel, dossiers vendeurs seulement', async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const http = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const storage = new CloudinaryPhotoStorage(
+      { cloudName: 'demo', apiKey: 'k', apiSecret: 's', folder: 'secondtech/annonces' },
+      Date.now,
+      http,
+    );
+    const ids = Array.from({ length: 101 }, (_, i) => `secondtech/annonces/${USER}/p${i}`);
+    await storage.remove([...ids, 'autre/dossier/x', 'secondtech/annonces/../x']);
+    expect(calls).toHaveLength(2);
+    const first = new URL(calls[0].url);
+    expect(first.pathname).toBe('/v1_1/demo/resources/image/upload');
+    expect(first.searchParams.getAll('public_ids[]')).toHaveLength(100);
+    expect(first.searchParams.get('invalidate')).toBe('true');
+    expect(new URL(calls[1].url).searchParams.getAll('public_ids[]')).toEqual([ids[100]]);
+    expect(calls[0].init).toMatchObject({ method: 'DELETE', headers: { Authorization: `Basic ${btoa('k:s')}` } });
+  });
+
+  it('Cloudinary : une erreur est remontée ; rien à supprimer → aucun appel', async () => {
+    const http = jest.fn(async () => new Response('{}', { status: 401 })) as unknown as typeof fetch;
+    const storage = new CloudinaryPhotoStorage(
+      { cloudName: 'demo', apiKey: 'k', apiSecret: 's', folder: 'secondtech/annonces' },
+      Date.now,
+      http,
+    );
+    await expect(storage.remove([`secondtech/annonces/${USER}/p`])).rejects.toThrow('HTTP 401');
+    await storage.remove([]);
+    expect(http).toHaveBeenCalledTimes(1);
   });
 });
