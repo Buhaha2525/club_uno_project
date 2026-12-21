@@ -180,7 +180,7 @@ describe('AnnoncesService.update', () => {
 
   it('le contrôleur transmet l’utilisateur et l’identifiant', async () => {
     const { service } = setup();
-    const c = new AnnoncesController(service, CONFIG);
+    const c = new AnnoncesController(service, CONFIG, {} as never);
     await expect(c.detail({ id: V } as never, 'a1')).resolves.toMatchObject({ id: 'a1' });
     await expect(c.update({ id: V } as never, 'a1', { prix: 1000 })).resolves.toMatchObject({ prix: 1000 });
   });

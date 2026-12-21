@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { Gallery } from '../components/Gallery';
 import { Header } from '../components/Header';
 import { etatLabel } from '../lib/catalogue';
 import { Canal, demanderContact, ouvrir } from '../lib/contact';
-import { AnnoncePublique, fetchFiche, idFromRef, partageUrl, STATUT_APERCU } from '../lib/fiche';
+import { AnnoncePublique, compterVue, fetchFiche, idFromRef, partageUrl, STATUT_APERCU } from '../lib/fiche';
 import { dateLongue, ilYa, membreDepuis, prixFcfa } from '../lib/format';
 
 type State =
@@ -57,6 +57,17 @@ export function FichePage() {
       alive = false;
     };
   }, [id, ref, navigate, reload]);
+
+  // Vue (US-19) : une fiche en ligne affichée à un acheteur. Une fois par page, même si l'adresse est corrigée ;
+  // l'API ne compte ni le vendeur, ni un admin, ni deux fois le même visiteur sur 24 h.
+  const vueId =
+    state.status === 'ok' && state.annonce.statut === 'ACTIVE' && !state.annonce.apercu ? state.annonce.id : null;
+  const vuesEnvoyees = useRef(new Set<string>());
+  useEffect(() => {
+    if (!vueId || vuesEnvoyees.current.has(vueId)) return;
+    vuesEnvoyees.current.add(vueId);
+    void compterVue(vueId);
+  }, [vueId]);
 
   // Titre de l'onglet = titre + prix (référencement et partage).
   useEffect(() => {

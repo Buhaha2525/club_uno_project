@@ -23,3 +23,30 @@ describe('adresse de la fiche', () => {
     expect(membreDepuis('2025-03-15T10:00:00Z')).toBe('Membre depuis mars 2025');
   });
 });
+
+describe('identifiant anonyme du visiteur (US-19)', () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('tiré une fois puis gardé dans le navigateur ; une valeur abîmée est remplacée', async () => {
+    const { visiteurId, VISITEUR_KEY } = await import('./fiche');
+    localStorage.clear();
+    const id = visiteurId();
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(visiteurId()).toBe(id);
+    expect(localStorage.getItem(VISITEUR_KEY)).toBe(id);
+    localStorage.setItem(VISITEUR_KEY, 'abime');
+    expect(visiteurId()).not.toBe('abime');
+  });
+
+  it('sans stockage possible : le même identifiant pour toute la page', async () => {
+    const { visiteurId } = await import('./fiche');
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('bloqué');
+    });
+    const id = visiteurId();
+    expect(visiteurId()).toBe(id);
+  });
+});

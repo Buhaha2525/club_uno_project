@@ -278,6 +278,15 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - `DELETE /annonces/:id` → 204 : suppression définitive par son vendeur ou un admin (journalisée `ANNONCE_SUPPRIMEE` dans `admin_logs`). Les photos partent avec l'annonce ; les fichiers sont ensuite effacés du stockage (local : disque ; Cloudinary : API d'administration, `invalidate=true`). Un échec du stockage n'annule pas la suppression : il est journalisé.
 - Espace vendeur : boutons selon le statut (Active → Marquer vendu, Archiver ; Vendue → Archiver ; Archivée → Réactiver), « Supprimer » avec confirmation (« Confirmer la suppression » / « Annuler »), message après chaque action.
 
+### US-19 — Compteur de vues par annonce
+
+- `POST /annonces/:id/vue` `{ "visiteur": "<uuid>" }`, envoyé par la fiche une fois affichée (le `GET` de la fiche est mis en cache 60 s : il ne peut pas compter). Répond toujours 204.
+- Comptée seulement pour une annonce **en ligne** d'un vendeur actif ; **jamais** pour son vendeur ni pour un admin ; **une fois par visiteur et par annonce sur 24 h**.
+- Visiteur = identifiant anonyme tiré au hasard et gardé dans le navigateur (`localStorage` `secondtech.visiteur`, sans lien avec un compte) ; à défaut, IP + navigateur. L'API n'en garde qu'une empreinte HMAC-SHA256 (table `annonce_vues`, purgée au-delà de 24 h), jamais l'identifiant ni l'IP en clair. Deux téléphones sur le même Wi-Fi comptent chacun.
+- Comptage et anti-doublon en une seule requête SQL (deux ouvertures simultanées ne comptent qu'une fois). Limite : 60 envois par minute et par IP (`VUE_RATE_LIMIT_PER_MINUTE`).
+- Affichage : « 128 vues » avec une icône œil dans l'espace vendeur (US-17) ; `GET /admin/stats` → `annonces.vuesTotal` (le reste des statistiques : US-24).
+- Limite connue : vider les données du navigateur ou changer de navigateur compte une nouvelle vue ; c'est un indicateur d'intérêt, pas une mesure d'audience exacte.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

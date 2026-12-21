@@ -132,11 +132,21 @@ describe('AnnoncesController (US-18)', () => {
       changeStatut: jest.fn(async () => ({ id: 'a1', statut: AnnonceStatut.VENDUE, message: 'ok' })),
       remove: jest.fn(async () => undefined),
     };
-    const c = new AnnoncesController(annonces as never, CONFIG);
+    const c = new AnnoncesController(annonces as never, CONFIG, {} as never);
     const user = { id: V, role: Role.VENDEUR };
     await c.changeStatut(user, 'a1', { action: 'vendue' });
     expect(annonces.changeStatut).toHaveBeenCalledWith(V, 'a1', 'vendue');
     await c.remove(user, 'a1');
     expect(annonces.remove).toHaveBeenCalledWith(user, 'a1');
+  });
+});
+
+describe('AnnoncesController.vue (US-19)', () => {
+  it('transmet l’identifiant anonyme, l’IP, le navigateur et l’utilisateur éventuel', async () => {
+    const vues = { compter: jest.fn(async () => true) };
+    const c = new AnnoncesController({} as never, CONFIG, vues as never);
+    const req = { ip: '41.82.10.5', get: (h: string) => (h === 'user-agent' ? 'Android' : undefined) };
+    await c.vue('a1', { visiteur: 'v1' }, req as never, undefined);
+    expect(vues.compter).toHaveBeenCalledWith('a1', { id: 'v1', ip: '41.82.10.5', userAgent: 'Android' }, undefined);
   });
 });
