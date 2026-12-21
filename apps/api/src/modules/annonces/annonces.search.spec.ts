@@ -1,6 +1,8 @@
 import { EtatProduit } from '../../common/enums';
 import { toCard } from './annonce.mapper';
 import { AnnoncesController } from './annonces.controller';
+
+const CONFIG = { webPublicUrl: 'https://secondtech.sn' } as never;
 import { AnnoncesService, ordreCatalogue } from './annonces.service';
 
 const row = {
@@ -82,7 +84,9 @@ describe('AnnoncesService.search', () => {
 
   it('le contrôleur transmet les paramètres', async () => {
     const { service } = setup(1);
-    await expect(new AnnoncesController(service).search({ page: 1, limit: 20 })).resolves.toMatchObject({ total: 1 });
+    await expect(new AnnoncesController(service, CONFIG).search({ page: 1, limit: 20 })).resolves.toMatchObject({
+      total: 1,
+    });
   });
 });
 

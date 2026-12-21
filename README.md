@@ -243,6 +243,13 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Annonce vendue : bandeau « VENDU » sur la photo, prix barré, contact remplacé par « Ce produit n'est plus disponible » ; même adresse.
 - Titre de l'onglet : « titre – prix | SecondTech Sn ».
 
+### US-15 — Contact du vendeur (WhatsApp ou appel)
+
+- `POST /annonces/:id/contact` `{ "canal": "whatsapp" | "appel" }`, sans compte : renvoie seulement le lien à ouvrir. WhatsApp : `https://wa.me/221…?text=…` vers le numéro WhatsApp du vendeur (sinon son téléphone), message « Bonjour, je suis intéressé(e) par votre annonce « … » vue sur SecondTech Sn : <lien> » ; appel : `tel:+221…`. Annonce vendue → 409, non publiée → 404.
+- **20 demandes par minute et par IP** (`CONTACT_RATE_LIMIT_PER_MINUTE`), au-delà 429 « Trop de demandes. Réessayez dans une minute. » (garde `LimiteGuard`). Lien de l'annonce construit avec `WEB_PUBLIC_URL`.
+- Fiche : « Contacter sur WhatsApp » (vert) + « Appeler », visibles sans connexion ; le numéro n'est jamais dans la page avant le clic.
+- Corrigé : la limite des envois de photos (`@Throttle` de `POST /uploads/*`, US-06/US-07) n'était appliquée par aucun garde ; `LimiteGuard` l'active désormais.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

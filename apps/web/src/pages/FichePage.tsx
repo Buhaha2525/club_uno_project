@@ -4,6 +4,7 @@ import { ApiError } from '../api/client';
 import { Gallery } from '../components/Gallery';
 import { Header } from '../components/Header';
 import { etatLabel } from '../lib/catalogue';
+import { Canal, demanderContact, ouvrir } from '../lib/contact';
 import { AnnoncePublique, fetchFiche, idFromRef, STATUT_APERCU } from '../lib/fiche';
 import { dateLongue, ilYa, membreDepuis, prixFcfa } from '../lib/format';
 
@@ -26,6 +27,7 @@ export function FichePage() {
   const [state, setState] = useState<State>(id ? { status: 'loading' } : { status: 'notfound' });
   const [reload, setReload] = useState(0);
   const [copie, setCopie] = useState(false);
+  const [contact, setContact] = useState<{ canal: Canal | null; erreur: string }>({ canal: null, erreur: '' });
 
   useEffect(() => {
     if (!id) return setState({ status: 'notfound' });
@@ -116,6 +118,29 @@ export function FichePage() {
     await navigator.clipboard?.writeText(url).catch(() => undefined);
     setCopie(true);
     setTimeout(() => setCopie(false), 2500);
+  };
+  const contacter = async (canal: Canal) => {
+    setContact({ canal, erreur: '' });
+    try {
+      const { url } = await demanderContact(a.id, canal);
+      setContact({ canal: null, erreur: '' });
+      ouvrir(url);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        // Vendue entre-temps : la fiche se met à jour.
+        setState({ status: 'ok', annonce: { ...a, statut: 'VENDUE' } });
+        setContact({ canal: null, erreur: '' });
+        return;
+      }
+      if (e instanceof ApiError && e.status === 404) return setState({ status: 'notfound' });
+      setContact({
+        canal: null,
+        erreur:
+          e instanceof ApiError && e.status !== 0
+            ? e.message
+            : 'Connexion impossible. Vérifiez votre connexion et réessayez.',
+      });
+    }
   };
   const caracteristiques = [
     ['Marque', a.marque],
@@ -245,16 +270,43 @@ export function FichePage() {
             </p>
           ) : (
             <>
-              {/* US-15 : POST /annonces/:id/contact ouvrira WhatsApp ou le clavier d'appel. */}
-              <button type="button" className="btn btn-whatsapp" disabled aria-describedby="contact-bientot">
-                WhatsApp
+              {contact.erreur && (
+                <p className="contact-erreur" role="alert">
+                  {contact.erreur}
+                </p>
+              )}
+              <button
+                type="button"
+                className="btn btn-whatsapp"
+                onClick={() => contacter('whatsapp')}
+                disabled={contact.canal !== null}
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+                  <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3 1 2.6 1.1 2.8.1.2 1.9 2.9 4.6 4 1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.4-.2Z" />
+                </svg>
+                {contact.canal === 'whatsapp' ? 'Ouverture…' : 'Contacter sur WhatsApp'}
               </button>
-              <button type="button" className="btn btn-ghost" disabled aria-describedby="contact-bientot">
-                Appeler
+              <button
+                type="button"
+                className="btn btn-ghost btn-appel"
+                onClick={() => contacter('appel')}
+                disabled={contact.canal !== null}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z" />
+                </svg>
+                {contact.canal === 'appel' ? 'Ouverture…' : 'Appeler'}
               </button>
-              <span id="contact-bientot" className="sr-only">
-                Contact disponible prochainement
-              </span>
             </>
           )}
         </div>

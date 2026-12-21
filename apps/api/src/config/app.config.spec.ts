@@ -65,4 +65,11 @@ describe('loadConfig — stockage des photos (US-06)', () => {
     });
     expect(() => loadConfig({ PHOTO_STORAGE: 's3' })).toThrow(/PHOTO_STORAGE doit valoir/);
   });
+
+  it('adresse publique du site (US-15) : WEB_PUBLIC_URL, sinon CORS_ORIGIN ; obligatoire en production', () => {
+    expect(loadConfig({ WEB_PUBLIC_URL: 'https://secondtech.sn/' }).webPublicUrl).toBe('https://secondtech.sn');
+    expect(loadConfig({ CORS_ORIGIN: 'https://a.sn,https://b.sn' }).webPublicUrl).toBe('https://a.sn');
+    expect(loadConfig({}).webPublicUrl).toBe('http://localhost:5173');
+    expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/WEB_PUBLIC_URL est obligatoire en production/);
+  });
 });

@@ -1,6 +1,8 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AnnonceStatut, EtatProduit } from '../../common/enums';
 import { AnnoncesController } from './annonces.controller';
+
+const CONFIG = { webPublicUrl: 'https://secondtech.sn' } as never;
 import { ANNONCE_MESSAGES, AnnoncesService } from './annonces.service';
 
 const V = '11111111-1111-4111-8111-111111111111';
@@ -178,7 +180,7 @@ describe('AnnoncesService.update', () => {
 
   it('le contrôleur transmet l’utilisateur et l’identifiant', async () => {
     const { service } = setup();
-    const c = new AnnoncesController(service);
+    const c = new AnnoncesController(service, CONFIG);
     await expect(c.detail({ id: V } as never, 'a1')).resolves.toMatchObject({ id: 'a1' });
     await expect(c.update({ id: V } as never, 'a1', { prix: 1000 })).resolves.toMatchObject({ prix: 1000 });
   });

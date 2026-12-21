@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import { respond } from '../test-utils';
+import * as contactLib from '../lib/contact';
 import { FichePage } from './FichePage';
 
 const ID = '3f9a2c10-1d2a-4b6f-9c0d-123456789abc';
@@ -58,13 +59,23 @@ const setup = (ref = `hp-elitebook-840-g6-3f9a2c-${ID}`) =>
   );
 
 let reply: () => Response | Promise<Response>;
+let contactReply: (canal: string) => Response | Promise<Response>;
 let calls: string[];
+let bodies: unknown[];
 beforeEach(() => {
   localStorage.clear();
   calls = [];
+  bodies = [];
   document.title = 'SecondTech Sn';
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => {
+  contactReply = (canal) =>
+    respond(200, { url: canal === 'appel' ? 'tel:+221771112233' : 'https://wa.me/221771112233?text=Bonjour' });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (u, init) => {
     calls.push(String(u));
+    if (String(u).endsWith('/contact')) {
+      const body = JSON.parse(String(init?.body));
+      bodies.push(body);
+      return contactReply(body.canal);
+    }
     return reply();
   });
 });
@@ -97,8 +108,8 @@ describe('<FichePage />', () => {
     expect(vendeur.getByText('Moussa')).toBeInTheDocument();
     expect(vendeur.getByText('Thiès · Membre depuis mars 2025')).toBeInTheDocument();
     expect(vendeur.getByText('2 annonces en ligne')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'WhatsApp' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Appeler' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Contacter sur WhatsApp' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Appeler' })).toBeEnabled();
     // Aucun numéro ni lien de contact dans la page avant le clic (US-15)
     expect(document.body.innerHTML).not.toMatch(/\+221|tel:|wa\.me/);
   });
@@ -139,7 +150,7 @@ describe('<FichePage />', () => {
     expect(screen.getByText('185 000 FCFA').tagName).toBe('S');
     expect(screen.getByText('Vendu')).toBeInTheDocument();
     expect(screen.queryByText('Négociable')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'WhatsApp' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Contacter sur WhatsApp' })).not.toBeInTheDocument();
     expect(screen.getByText(/Ce produit n’est plus disponible/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voir des annonces similaires' })).toHaveAttribute(
       'href',
@@ -152,7 +163,7 @@ describe('<FichePage />', () => {
     reply = () => respond(200, annonce({ statut: 'EN_ATTENTE', apercu: true, publieeLe: null }));
     setup();
     expect(await screen.findByRole('status')).toHaveTextContent('Aperçu : cette annonce attend la validation');
-    expect(screen.queryByRole('button', { name: 'WhatsApp' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Contacter sur WhatsApp' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Publiée/)).not.toBeInTheDocument();
   });
 
@@ -208,5 +219,75 @@ describe('<FichePage />', () => {
     await user.click(screen.getByRole('button', { name: 'Partager l’annonce' }));
     expect(writeText).toHaveBeenCalled();
     expect(await screen.findByText('Lien copié')).toBeInTheDocument();
+  });
+
+  describe('US-15 · contact', () => {
+    it('sans compte : WhatsApp puis Appeler ouvrent le lien reçu après le clic, numéro absent avant', async () => {
+      reply = () => respond(200, annonce());
+      const ouvrir = vi.spyOn(contactLib, 'ouvrir').mockImplementation(() => undefined);
+      const user = userEvent.setup();
+      setup();
+      await screen.findByRole('heading', { level: 1 });
+      expect(document.body.innerHTML).not.toMatch(/771112233|wa\.me|tel:/);
+      await user.click(screen.getByRole('button', { name: 'Contacter sur WhatsApp' }));
+      await waitFor(() => expect(ouvrir).toHaveBeenCalledWith('https://wa.me/221771112233?text=Bonjour'));
+      expect(calls.at(-1)).toMatch(new RegExp(`/annonces/${ID}/contact$`));
+      expect(bodies).toEqual([{ canal: 'whatsapp' }]);
+      await user.click(screen.getByRole('button', { name: 'Appeler' }));
+      await waitFor(() => expect(ouvrir).toHaveBeenLastCalledWith('tel:+221771112233'));
+      expect(bodies.at(-1)).toEqual({ canal: 'appel' });
+      expect(document.body.innerHTML).not.toMatch(/771112233/); // le numéro ne s'affiche jamais
+    });
+
+    it('pendant la demande : boutons bloqués, « Ouverture… »', async () => {
+      reply = () => respond(200, annonce());
+      let finir: () => void = () => undefined;
+      contactReply = () => new Promise((r) => (finir = () => r(respond(200, { url: 'tel:+221771112233' }))));
+      vi.spyOn(contactLib, 'ouvrir').mockImplementation(() => undefined);
+      const user = userEvent.setup();
+      setup();
+      await screen.findByRole('heading', { level: 1 });
+      await user.click(screen.getByRole('button', { name: 'Appeler' }));
+      expect(screen.getByRole('button', { name: 'Ouverture…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Contacter sur WhatsApp' })).toBeDisabled();
+      finir();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Appeler' })).toBeEnabled());
+    });
+
+    it('trop de demandes (429) ou réseau coupé : message clair, on peut réessayer', async () => {
+      reply = () => respond(200, annonce());
+      contactReply = () =>
+        respond(429, { code: 'TOO_MANY_REQUESTS', message: 'Trop de demandes. Réessayez dans une minute.' });
+      const ouvrir = vi.spyOn(contactLib, 'ouvrir').mockImplementation(() => undefined);
+      const user = userEvent.setup();
+      setup();
+      await screen.findByRole('heading', { level: 1 });
+      await user.click(screen.getByRole('button', { name: 'Contacter sur WhatsApp' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Trop de demandes. Réessayez dans une minute.');
+      contactReply = () => {
+        throw new TypeError('offline');
+      };
+      await user.click(screen.getByRole('button', { name: 'Appeler' }));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Connexion impossible'));
+      expect(ouvrir).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Appeler' })).toBeEnabled();
+    });
+
+    it('vendue entre-temps (409) : la fiche passe en « Vendu » ; retirée (404) : introuvable', async () => {
+      reply = () => respond(200, annonce());
+      contactReply = () => respond(409, { code: 'ANNONCE_INDISPONIBLE', message: 'Ce produit n’est plus disponible.' });
+      const user = userEvent.setup();
+      const view = setup();
+      await screen.findByRole('heading', { level: 1 });
+      await user.click(screen.getByRole('button', { name: 'Appeler' }));
+      expect(await screen.findByText(/Ce produit n’est plus disponible/)).toBeInTheDocument();
+      expect(document.querySelector('.sold-band')).toHaveTextContent('VENDU');
+      view.unmount();
+      contactReply = () => respond(404, { code: 'ANNONCE_NOT_FOUND', message: 'Annonce introuvable.' });
+      setup();
+      await screen.findByRole('heading', { level: 1 });
+      await user.click(screen.getByRole('button', { name: 'Appeler' }));
+      expect(await screen.findByRole('heading', { name: 'Annonce introuvable' })).toBeInTheDocument();
+    });
   });
 });
