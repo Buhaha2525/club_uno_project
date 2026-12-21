@@ -35,9 +35,9 @@ export const STATUT_APERCU: Record<AnnoncePublique['statut'], string> = {
   ACTIVE: '',
   VENDUE: '',
   EN_ATTENTE:
-    'Aperçu : cette annonce attend la validation de l’équipe. Elle n’est pas encore visible par les acheteurs.',
-  REJETEE: 'Aperçu : cette annonce a été refusée. Elle n’est pas visible par les acheteurs.',
-  ARCHIVEE: 'Aperçu : cette annonce est archivée. Elle n’est plus visible par les acheteurs.',
+    'Aperçu — statut : En attente. Cette annonce attend la validation de l’équipe ; les acheteurs ne la voient pas encore.',
+  REJETEE: 'Aperçu — statut : Rejetée. Les acheteurs ne voient pas cette annonce.',
+  ARCHIVEE: 'Aperçu — statut : Archivée. Les acheteurs ne voient plus cette annonce.',
 };
 
 /**

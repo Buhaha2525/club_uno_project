@@ -124,7 +124,7 @@ export class AnnoncesService {
       `SELECT a.id, a.slug, a.titre, a.prix, a.statut, a.motif_rejet AS "motifRejet", a.vues, a.created_at AS "createdAt",
               (SELECT p.url FROM photos p WHERE p.annonce_id = a.id AND p.principale LIMIT 1) AS photo,
               (SELECT count(*) FROM photos p WHERE p.annonce_id = a.id) AS "nbPhotos"
-         FROM annonces a WHERE a.vendeur_id = $1 ORDER BY a.created_at DESC`,
+         FROM annonces a WHERE a.vendeur_id = $1 ORDER BY a.created_at DESC, a.id DESC`,
       [vendeurId],
     );
     return rows.map((r) => ({ ...r, thumb: thumb(r.photo), nbPhotos: Number(r.nbPhotos) }));

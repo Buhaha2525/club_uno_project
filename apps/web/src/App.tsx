@@ -78,6 +78,16 @@ export function App() {
           }
         />
         <Route
+          path="/modifier/:id"
+          element={
+            <RequireAuth>
+              <L>
+                <DepotPage key="modifier" />
+              </L>
+            </RequireAuth>
+          }
+        />
+        <Route
           path="/vendeur/*"
           element={
             <RequireAuth>

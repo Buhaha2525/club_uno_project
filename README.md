@@ -259,6 +259,15 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Vérifier un vrai aperçu : l'API doit être en ligne en https, puis coller le lien dans https://developers.facebook.com/tools/debug/ (même robot que WhatsApp) ou l'envoyer dans une discussion WhatsApp. Ni l'un ni l'autre ne peut lire `localhost`.
 - Limites : le lien partagé est sur le domaine de l'API (un joli domaine demandera une réécriture côté hébergement, S5) ; sans rendu serveur, les moteurs de recherche ne voient de la fiche que ce lien de partage (SEO complet = SSR, plus tard).
 
+### US-17 — Espace vendeur : mes annonces et leurs statuts
+
+- `GET /vendeur/annonces` (connecté) : toutes les annonces du vendeur, les plus récentes d'abord, avec statut, nombre de vues, motif de rejet, vignette. Jamais celles d'un autre vendeur.
+- Page `/vendeur` : « Bonjour <prénom> », « + Nouvelle annonce », « Déconnexion » ; bandeau « Toute modification d'une annonce la renvoie en modération » ; onglets avec compteurs Toutes · En attente · Actives · Vendues · Archivées · Rejetées (onglet dans l'adresse : `?onglet=rejetees`).
+- Une ligne par annonce : vignette, titre, prix, vues, badge (en attente orange, active vert, vendue gris, archivée contour, rejetée rouge) et motif en rouge pour une annonce rejetée.
+- « Voir la fiche » : fiche publique ; non publiée, le vendeur la voit en aperçu avec le bandeau « Aperçu — statut : … ».
+- « Modifier » (`/modifier/:id`, sauf annonce vendue) : le formulaire de dépôt pré-rempli, sans brouillon local ; seules les nouvelles photos sont envoyées ; `PATCH /annonces/:id` renvoie l'annonce en attente et efface le motif.
+- Marquer vendu, archiver, réactiver, supprimer : US-18.
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).
