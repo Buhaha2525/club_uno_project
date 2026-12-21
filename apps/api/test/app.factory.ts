@@ -63,6 +63,7 @@ export async function createTestApp(opts: { beforeInit?: (app: INestApplication)
   process.env.RESEND_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.LOGIN_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.UPLOAD_RATE_LIMIT_PER_MINUTE ??= '10000';
+  process.env.VUE_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.UPLOAD_DIR ??= mkdtempSync(join(tmpdir(), 'secondtech-uploads-'));
   const sms = new FakeSms();
   const clock = new FakeClock();

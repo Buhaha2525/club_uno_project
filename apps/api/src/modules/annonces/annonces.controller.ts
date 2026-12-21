@@ -12,6 +12,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -19,7 +20,9 @@ import { Throttle } from '@nestjs/throttler';
 import { APP_CONFIG, AppConfig } from '../../config/app.config';
 import { LimiteGuard } from '../../common/throttle/throttle.guard';
 import { ContactDto, ContactLinkDto } from './dto/contact.dto';
-import { Response } from 'express';
+import { Request, Response } from 'express';
+import { VueDto } from './dto/vue.dto';
+import { VuesService } from './vues.service';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -60,6 +63,7 @@ export class AnnoncesController {
   constructor(
     private readonly annonces: AnnoncesService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly vues: VuesService,
   ) {}
 
   /**
@@ -146,6 +150,27 @@ export class AnnoncesController {
     @Body() dto: UpdateAnnonceDto,
   ): Promise<AnnonceDetailDto> {
     return this.annonces.update(user.id, id, dto);
+  }
+
+  /**
+   * Vue d'une fiche (US-19), envoyée par le site une fois la fiche affichée (le GET est mis en cache, il ne
+   * peut pas compter). Comptée une fois par visiteur et par annonce sur 24 h ; jamais pour le vendeur ni un
+   * admin ; seulement pour une annonce en ligne. Répond toujours 204 : ne révèle rien sur l'annonce.
+   */
+  @Post('annonces/:id/vue')
+  @HttpCode(204)
+  @OptionalAuth()
+  @UseGuards(LimiteGuard)
+  @Throttle({ default: { limit: () => Number(process.env.VUE_RATE_LIMIT_PER_MINUTE ?? 60), ttl: 60_000 } })
+  @ApiNoContentResponse({ description: 'Vue reçue (comptée ou non)' })
+  @ApiTooManyRequestsResponse({ description: 'Trop de demandes depuis cette adresse' })
+  async vue(
+    @Param('id', annonceId) id: string,
+    @Body() dto: VueDto,
+    @Req() req: Request,
+    @CurrentUser() viewer?: AuthUser,
+  ): Promise<void> {
+    await this.vues.compter(id, { id: dto.visiteur, ip: req.ip, userAgent: req.get('user-agent') }, viewer);
   }
 
   /**

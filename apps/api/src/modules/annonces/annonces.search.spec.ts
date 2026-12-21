@@ -84,7 +84,9 @@ describe('AnnoncesService.search', () => {
 
   it('le contrôleur transmet les paramètres', async () => {
     const { service } = setup(1);
-    await expect(new AnnoncesController(service, CONFIG).search({ page: 1, limit: 20 })).resolves.toMatchObject({
+    await expect(
+      new AnnoncesController(service, CONFIG, {} as never).search({ page: 1, limit: 20 }),
+    ).resolves.toMatchObject({
       total: 1,
     });
   });

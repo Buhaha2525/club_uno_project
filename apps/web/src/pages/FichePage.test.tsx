@@ -88,7 +88,7 @@ describe('<FichePage />', () => {
     expect(screen.getByLabelText('Chargement de l’annonce')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: 'HP EliteBook 840 G6' })).toBeInTheDocument();
     expect(calls[0]).toMatch(new RegExp(`/annonces/${ID}$`));
-    expect(document.title).toBe('HP EliteBook 840 G6 – 185 000 FCFA | SecondTech Sn');
+    await waitFor(() => expect(document.title).toBe('HP EliteBook 840 G6 – 185 000 FCFA | SecondTech Sn'));
     expect(screen.getByText('185 000 FCFA')).toBeInTheDocument();
     expect(screen.getByText('Négociable')).toBeInTheDocument();
     expect(screen.getByText('Très bon état')).toBeInTheDocument();
@@ -171,7 +171,7 @@ describe('<FichePage />', () => {
     reply = () => respond(404, { code: 'ANNONCE_NOT_FOUND', message: 'Annonce introuvable.' });
     const view = setup();
     expect(await screen.findByRole('heading', { name: 'Annonce introuvable' })).toBeInTheDocument();
-    expect(document.title).toBe('Annonce introuvable | SecondTech Sn');
+    await waitFor(() => expect(document.title).toBe('Annonce introuvable | SecondTech Sn'));
     expect(screen.getByRole('link', { name: 'Voir les annonces' })).toHaveAttribute('href', '/');
     view.unmount();
     calls = [];
@@ -291,5 +291,44 @@ describe('<FichePage />', () => {
       await user.click(screen.getByRole('button', { name: 'Appeler' }));
       expect(await screen.findByRole('heading', { name: 'Annonce introuvable' })).toBeInTheDocument();
     });
+  });
+});
+
+describe('<FichePage /> — vues (US-19)', () => {
+  const vues = () => calls.filter((u) => u.endsWith('/vue'));
+
+  it('fiche en ligne : une vue envoyée, avec l’identifiant anonyme du navigateur, même si l’adresse est corrigée', async () => {
+    reply = () => respond(200, annonce());
+    setup(`ancien-titre-${ID}`); // adresse d'avant un changement de titre : la page passe à l'adresse à jour
+    await screen.findByRole('heading', { level: 1, name: 'HP EliteBook 840 G6' });
+    await waitFor(() => expect(vues()).toHaveLength(1));
+    expect(vues()[0]).toMatch(new RegExp(`/annonces/${ID}/vue$`));
+    const post = (globalThis.fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls.find(([u]) =>
+      String(u).endsWith('/vue'),
+    )!;
+    expect(post[1]).toMatchObject({ method: 'POST', keepalive: true });
+    expect(JSON.parse(String(post[1].body)).visiteur).toBe(localStorage.getItem('secondtech.visiteur'));
+  });
+
+  it('aperçu du vendeur ou annonce vendue : aucune vue envoyée', async () => {
+    reply = () => respond(200, annonce({ statut: 'EN_ATTENTE', apercu: true }));
+    const view = setup();
+    await screen.findByRole('heading', { level: 1 });
+    view.unmount();
+    reply = () => respond(200, annonce({ statut: 'VENDUE' }));
+    setup();
+    await screen.findByRole('heading', { level: 1 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(vues()).toHaveLength(0);
+  });
+
+  it('l’échec de l’envoi de la vue ne gêne pas la fiche', async () => {
+    reply = () => respond(200, annonce());
+    vi.mocked(globalThis.fetch).mockImplementation(async (u) =>
+      String(u).endsWith('/vue') ? Promise.reject(new TypeError('réseau')) : reply(),
+    );
+    setup();
+    expect(await screen.findByRole('heading', { level: 1, name: 'HP EliteBook 840 G6' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

@@ -51,7 +51,7 @@ describe('contactLink (US-15)', () => {
 
   it('contrôleur : pas de cache, adresse du site depuis la configuration', async () => {
     const headers: Record<string, string> = {};
-    const c = new AnnoncesController(service(row()), { webPublicUrl: 'https://secondtech.sn' } as never);
+    const c = new AnnoncesController(service(row()), { webPublicUrl: 'https://secondtech.sn' } as never, {} as never);
     const res = await c.contact('a1', { canal: 'whatsapp' }, {
       setHeader: (k: string, v: string) => (headers[k] = v),
     } as never);
