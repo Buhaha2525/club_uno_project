@@ -7,6 +7,7 @@ import { UploadsModule } from '../uploads/uploads.module';
 import { AnnoncesController } from './annonces.controller';
 import { AnnoncesService } from './annonces.service';
 import { VuesService } from './vues.service';
+import { ModerationService } from './moderation.service';
 
 @Module({
   imports: [AuthModule, CategoriesModule, UploadsModule],
@@ -14,12 +15,13 @@ import { VuesService } from './vues.service';
   // Fabrique : le 3e paramètre de VuesService (horloge) est réservé aux tests.
   providers: [
     AnnoncesService,
+    ModerationService,
     {
       provide: VuesService,
       inject: [DataSource, APP_CONFIG],
       useFactory: (db: DataSource, c: AppConfig) => new VuesService(db, c),
     },
   ],
-  exports: [AnnoncesService, VuesService],
+  exports: [AnnoncesService, VuesService, ModerationService],
 })
 export class AnnoncesModule {}

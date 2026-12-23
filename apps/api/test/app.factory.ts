@@ -18,6 +18,9 @@ import { join } from 'node:path';
 import { PartageModule } from '../src/modules/partage/partage.module';
 import { NotificationsModule } from '../src/modules/notifications/notifications.module';
 import { SmsService } from '../src/modules/notifications/sms.service';
+import { MailService } from '../src/modules/notifications/mail.service';
+import { DomainEvents, EventsModule } from '../src/common/events/domain-events';
+import { Email } from '../src/modules/notifications/messages';
 
 export const TEST_DB_URL =
   process.env.DATABASE_URL_TEST ?? 'postgres://secondtech:secondtech@localhost:5432/secondtech_test';
@@ -37,6 +40,19 @@ export class FakeSms {
     const m = this.sent.at(-1)?.text.match(/\b(\d{6})\b/);
     if (!m) throw new Error('aucun code envoyé');
     return m[1];
+  }
+}
+
+/** Email factice : garde les emails envoyés. */
+export class FakeMail {
+  sent: Email[] = [];
+  failNext = false;
+  async send(email: Email) {
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error('fournisseur email indisponible');
+    }
+    this.sent.push(email);
   }
 }
 
@@ -66,10 +82,12 @@ export async function createTestApp(opts: { beforeInit?: (app: INestApplication)
   process.env.VUE_RATE_LIMIT_PER_MINUTE ??= '10000';
   process.env.UPLOAD_DIR ??= mkdtempSync(join(tmpdir(), 'secondtech-uploads-'));
   const sms = new FakeSms();
+  const mail = new FakeMail();
   const clock = new FakeClock();
   const moduleRef = await Test.createTestingModule({
     imports: [
       ConfigModule,
+      EventsModule,
       TypeOrmModule.forRoot(databaseOptions(TEST_DB_URL)),
       NotificationsModule,
       AuthModule,
@@ -83,6 +101,8 @@ export async function createTestApp(opts: { beforeInit?: (app: INestApplication)
   })
     .overrideProvider(SmsService)
     .useValue(sms)
+    .overrideProvider(MailService)
+    .useValue(mail)
     .overrideProvider(CLOCK)
     .useValue(clock.now)
     .compile();
@@ -90,5 +110,5 @@ export async function createTestApp(opts: { beforeInit?: (app: INestApplication)
   app.useGlobalPipes(buildValidationPipe());
   opts.beforeInit?.(app);
   await app.init();
-  return { app, sms, clock, db: app.get(DataSource) };
+  return { app, sms, mail, clock, db: app.get(DataSource), events: app.get(DomainEvents) };
 }

@@ -56,7 +56,7 @@ describe('Catégories & seed (e2e, US-04)', () => {
         icone: 'laptop',
         ordre: 1,
       });
-      expect(res.headers['cache-control']).toBe('public, max-age=300');
+      expect(res.headers['cache-control']).toBe('public, max-age=60');
     });
 
     it('n’affiche pas les catégories désactivées', async () => {

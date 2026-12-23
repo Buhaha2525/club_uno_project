@@ -132,7 +132,7 @@ describe('Connexion & guards (e2e, US-03)', () => {
       const res = await http().get('/admin/stats').set('Authorization', `Bearer ${token}`).expect(200);
       expect(res.body).toEqual({
         vendeurs: { total: 2, actifs: 1, enAttenteVerification: 1, suspendus: 0 },
-        annonces: { vuesTotal: 0 },
+        annonces: { enAttente: 0, actives: 0, vendues: 0, archivees: 0, rejetees: 0, vuesTotal: 0 },
       });
     });
   });

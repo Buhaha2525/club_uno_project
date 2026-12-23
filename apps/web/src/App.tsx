@@ -11,7 +11,7 @@ const FichePage = lazy(() => import('./pages/FichePage').then((m) => ({ default:
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const PublishPage = lazy(() => import('./pages/PublishPage').then((m) => ({ default: m.PublishPage })));
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
-const SpacePage = lazy(() => import('./pages/SpacePage').then((m) => ({ default: m.SpacePage })));
+const AdminPage = lazy(() => import('./pages/admin/AdminPage').then((m) => ({ default: m.AdminPage })));
 const VendeurPage = lazy(() => import('./pages/VendeurPage').then((m) => ({ default: m.VendeurPage })));
 const VerifyOtpPage = lazy(() => import('./pages/VerifyOtpPage').then((m) => ({ default: m.VerifyOtpPage })));
 
@@ -102,7 +102,7 @@ export function App() {
           element={
             <RequireAuth role="ADMIN">
               <L>
-                <SpacePage titre="Back-office" carte="US-24" />
+                <AdminPage />
               </L>
             </RequireAuth>
           }

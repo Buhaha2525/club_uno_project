@@ -287,6 +287,35 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Affichage : « 128 vues » avec une icône œil dans l'espace vendeur (US-17) ; `GET /admin/stats` → `annonces.vuesTotal` (le reste des statistiques : US-24).
 - Limite connue : vider les données du navigateur ou changer de navigateur compte une nouvelle vue ; c'est un indicateur d'intérêt, pas une mesure d'audience exacte.
 
+### US-20 — Modération des annonces (back-office)
+
+- `GET /admin/annonces?statut=EN_ATTENTE` (défaut) : file de modération, **les plus anciennes d'abord** (« en attente depuis » = création, ou dernière modification / réactivation), avec photos (vignette + grande taille), description, catégorie et vendeur (sans son numéro). Autres statuts consultables (récentes d'abord). Pagination `page`, `limit` (≤ 100).
+- `POST /admin/annonces/:id/valider` → `ACTIVE`, publiée maintenant. `POST /admin/annonces/:id/rejeter` `{ "motif": "…" }` → `REJETEE` ; motif obligatoire (3 à 500 caractères), visible par le vendeur.
+- Chaque décision est écrite dans `admin_logs` **dans la même transaction** (US-23), puis transmise à `ModerationNotifier` (point d'entrée des notifications au vendeur : pour l'instant tracé dans les logs, l'envoi SMS est US-21 ; un échec n'annule jamais la décision).
+- Deux admins sur la même annonce : verrou sur la ligne ; le second reçoit 409 `ANNONCE_DEJA_MODEREE` avec le statut actuel.
+- Routes réservées au rôle ADMIN (403 pour un vendeur, 401 sans compte). `GET /admin/stats` : vendeurs + annonces par statut + vues totales.
+- Page `/admin` : menu Modération (compteur) · Annonces · Vendeurs · Catégories · Journal ; 4 compteurs (en attente, actives, vendeurs inscrits, vues totales) ; tableau de la file (cartes sur mobile) avec **Valider en 1 clic** et Rejeter ; clic sur une ligne → aperçu complet (toutes les photos, description, vendeur) ; Rejeter → fenêtre avec les motifs (Photos floues ou absentes, Prix incohérent, Produit interdit ou contrefait, Description insuffisante, Doublon, Autre) + précision libre (obligatoire pour « Autre »). Après une décision, l'aperçu passe à l'annonce suivante.
+- « Annonces » : consultation par statut. « Vendeurs », « Catégories » : US-22 ; « Journal » : US-23.
+- Un vendeur qui ouvre `/admin` est renvoyé vers `/vendeur` avec un message.
+
+### US-21 — Notification du vendeur après validation / rejet
+
+- La modération émet l'événement `annonce.moderee` **après** l'enregistrement de la décision (bus `DomainEvents`, `common/events/domain-events.ts`) ; `NotificationsListener` l'écoute et envoie, sans bloquer la réponse à l'admin :
+  - **SMS** au numéro du compte (vérifié par code) : « SecondTech Sn : votre annonce "HP EliteBook 840 G6 - i5, 16 Go, SSD 512" est en ligne. https://secondtech.sn/annonce/<id> » ou « … a été refusée. Motif : Photos floues ou absentes. Modifiez-la depuis votre espace vendeur. » ;
+  - **email** (Brevo) si le vendeur en a donné un : même contenu avec « Bonjour Moussa, », titre et motif complets, bouton vers la fiche ou l'espace vendeur.
+- **1 SMS facturé** : 160 caractères dans l'alphabet GSM. Les « », ’, …, ê, ç… feraient passer le SMS en Unicode (70 caractères, 3 SMS) : titres et motifs sont convertis (`messages.ts`), le titre est limité à 40 caractères puis raccourci, le motif en dernier. Lien court `/annonce/<id>` : le site retrouve l'adresse complète.
+- Envoi en échec (fournisseur coupé, mauvaise clé) : la modération réussit quand même ; l'erreur est journalisée (numéro masqué) et l'envoi réessayé après 30 s, 2 min et 10 min. Ces nouveaux essais vivent en mémoire : un redémarrage de l'API pendant ce délai les abandonne.
+- Emails : `MAIL_PROVIDER=console` (dev) ou `brevo` + `BREVO_API_KEY` (obligatoire en production), `MAIL_FROM`.
+- Captures des 2 SMS avec un vrai numéro (fournisseur T-04 configuré) : `npm run sms:test -w apps/api -- --moderation 77 123 45 67`.
+
+### US-22 — Gestion des catégories et des comptes vendeurs (admin)
+
+- Catégories : `GET /admin/categories` (toutes, masquées comprises, avec le nombre d'annonces), `POST /admin/categories` `{ nom }` (slug généré, placée en dernier, visible ; doublon à la casse et aux accents près → 409), `PATCH /admin/categories/:id` `{ nom?, ordre?, actif? }`. Pas de suppression : une catégorie masquée disparaît du catalogue et du formulaire de dépôt, ses annonces restent en ligne. Renommer ne change pas le slug (liens déjà partagés). `GET /categories` est mis en cache 1 min (au lieu de 5).
+- Vendeurs : `GET /admin/users?q=&statut=` (vendeurs seulement, numéro masqué +221 77 ••• •• 67, nombre d'annonces ; recherche par nom, ville ou numéro complet), `PATCH /admin/users/:id/statut` `{ statut: SUSPENDU | ACTIF }`, `DELETE /admin/users/:id` (compte, annonces, photos en base et dans le stockage, codes SMS).
+- Suspendu : connexion refusée (403 « Compte suspendu »), session déjà ouverte refusée dès la requête suivante, annonces absentes du catalogue, de la fiche, du contact et du partage (les annonces ne sont pas modifiées : la réactivation les remet en ligne telles quelles). Un compte non vérifié ne se suspend pas (409) ; un compte administrateur ne se suspend ni ne se supprime (403).
+- Toutes ces actions sont journalisées dans `admin_logs` (identité du vendeur gardée avec le numéro masqué, même après suppression).
+- Écrans `/admin/categories` (ordre ↑↓, renommer, visible / masquée, « Nouvelle catégorie » + « Ajouter ») et `/admin/vendeurs` (recherche, filtre par statut, Suspendre / Réactiver, Supprimer avec confirmation).
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).
