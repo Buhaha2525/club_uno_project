@@ -19,6 +19,8 @@ import {
 import { ficheUrl } from '../../lib/catalogue';
 import { dateLongue, ilYa, prixFcfa } from '../../lib/format';
 import { Statut, STATUTS } from '../../lib/vendeur';
+import { CategoriesView } from './CategoriesView';
+import { VendeursView } from './VendeursView';
 
 /** Durée d'affichage du message après une action. */
 export const NOTICE_MS = 5000;
@@ -32,8 +34,8 @@ interface Ctx {
 const nombre = (n: number) => n.toLocaleString('fr-FR').replace(/\u202f/g, ' ');
 
 /**
- * Back-office (US-20). Menu : Modération (avec compteur) · Annonces · Vendeurs · Catégories · Journal.
- * Vendeurs et Catégories : US-22 ; Journal : US-23.
+ * Back-office. Menu : Modération (US-20, avec compteur) · Annonces · Vendeurs et Catégories (US-22) ·
+ * Journal (US-23).
  */
 export function AdminPage() {
   const { user, signOut } = useAuth();
@@ -82,8 +84,8 @@ export function AdminPage() {
             <Route element={<Outlet context={{ stats, setStats, reloadStats } satisfies Ctx} />}>
               <Route index element={<Moderation />} />
               <Route path="annonces" element={<Consultation />} />
-              <Route path="vendeurs" element={<Prevu titre="Vendeurs" carte="US-22" />} />
-              <Route path="categories" element={<Prevu titre="Catégories" carte="US-22" />} />
+              <Route path="vendeurs" element={<VendeursView onChange={reloadStats} />} />
+              <Route path="categories" element={<CategoriesView />} />
               <Route path="journal" element={<Prevu titre="Journal" carte="US-23" />} />
               <Route path="*" element={<Prevu titre="Page introuvable" />} />
             </Route>

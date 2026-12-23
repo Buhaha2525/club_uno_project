@@ -161,3 +161,19 @@ describe('<LoginPage />', () => {
     expect(screen.getByText(/page \/admin/)).toBeInTheDocument();
   });
 });
+
+describe('<LoginPage /> — compte suspendu par l’admin (US-22)', () => {
+  it('renvoyé à la connexion avec « Compte suspendu » : affiché en alerte, pas en information', () => {
+    render(
+      <MemoryRouter
+        initialEntries={[{ pathname: '/connexion', state: { message: 'Compte suspendu. Contactez le support.' } }]}
+      >
+        <AuthProvider>
+          <LoginPage />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Compte suspendu. Contactez le support.');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});

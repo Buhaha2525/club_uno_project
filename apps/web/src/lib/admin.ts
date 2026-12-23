@@ -88,3 +88,69 @@ export function suivante(file: AdminAnnonce[], id: string): AdminAnnonce | null 
   if (i === -1) return null;
   return file[i + 1] ?? file[i - 1] ?? null;
 }
+
+/* ---------- Catégories (US-22) ---------- */
+
+export interface AdminCategorie {
+  id: string;
+  nom: string;
+  slug: string;
+  icone: string;
+  ordre: number;
+  actif: boolean;
+  annonces: number;
+  actives: number;
+}
+
+export const fetchCategoriesAdmin = () => api<AdminCategorie[]>('/admin/categories');
+export const creerCategorie = (nom: string) =>
+  api<AdminCategorie>('/admin/categories', { method: 'POST', json: { nom } });
+export const modifierCategorie = (id: string, changes: Partial<Pick<AdminCategorie, 'nom' | 'ordre' | 'actif'>>) =>
+  api<AdminCategorie>(`/admin/categories/${id}`, { method: 'PATCH', json: changes });
+
+/**
+ * Déplace une catégorie d'un cran et renvoie les changements d'ordre à enregistrer : les catégories sont
+ * renumérotées 1, 2, 3… dans le nouvel ordre ; seules celles dont l'ordre change sont renvoyées.
+ */
+export function deplacer(liste: AdminCategorie[], id: string, sens: -1 | 1): Array<{ id: string; ordre: number }> {
+  const l = [...liste];
+  const i = l.findIndex((c) => c.id === id);
+  const j = i + sens;
+  if (i === -1 || j < 0 || j >= l.length) return [];
+  [l[i], l[j]] = [l[j], l[i]];
+  return l.map((c, k) => ({ id: c.id, ordre: k + 1 })).filter((x, k) => l[k].ordre !== x.ordre);
+}
+
+/* ---------- Vendeurs (US-22) ---------- */
+
+export type StatutCompte = 'EN_ATTENTE_OTP' | 'ACTIF' | 'SUSPENDU';
+
+export interface AdminVendeur {
+  id: string;
+  prenom: string;
+  nom: string;
+  telephoneMasque: string;
+  ville: string;
+  statut: StatutCompte;
+  inscritLe: string;
+  annonces: { total: number; actives: number; enAttente: number };
+}
+
+export const STATUTS_COMPTE: Record<StatutCompte, { label: string; className: string }> = {
+  ACTIF: { label: 'Actif', className: 'st-active' },
+  SUSPENDU: { label: 'Suspendu', className: 'st-rejetee' },
+  EN_ATTENTE_OTP: { label: 'Non vérifié', className: 'st-archivee' },
+};
+
+export function fetchVendeurs(filtre: { q?: string; statut?: StatutCompte | '' } = {}) {
+  const p = new URLSearchParams({ limit: '100' });
+  if (filtre.q?.trim()) p.set('q', filtre.q.trim());
+  if (filtre.statut) p.set('statut', filtre.statut);
+  return api<{ items: AdminVendeur[]; total: number }>(`/admin/users?${p}`);
+}
+export const changerStatutVendeur = (id: string, statut: 'SUSPENDU' | 'ACTIF') =>
+  api<{ id: string; statut: StatutCompte; message: string }>(`/admin/users/${id}/statut`, {
+    method: 'PATCH',
+    json: { statut },
+  });
+export const supprimerVendeur = (id: string) => api<void>(`/admin/users/${id}`, { method: 'DELETE' });

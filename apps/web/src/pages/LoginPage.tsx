@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { AUTH_MESSAGES } from '../auth/messages';
 import { HOME_BY_ROLE } from '../auth/messages';
 import { loadDraft } from '../lib/draft';
 import { Session } from '../lib/session';
@@ -98,11 +99,18 @@ export function LoginPage() {
       <main className="page">
         <h1>Connexion</h1>
         <p className="sub">Accédez à votre espace vendeur avec votre numéro de téléphone.</p>
-        {state.message && !general && (
-          <div className="note" role="status">
-            {state.message}
-          </div>
-        )}
+        {state.message &&
+          !general &&
+          // Compte suspendu (US-22) : une alerte, pas une simple information.
+          (state.message === AUTH_MESSAGES.suspended ? (
+            <div className="alert" role="alert">
+              {state.message}
+            </div>
+          ) : (
+            <div className="note" role="status">
+              {state.message}
+            </div>
+          ))}
         {general && (
           <div className="alert" role="alert">
             {general}

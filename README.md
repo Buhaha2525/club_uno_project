@@ -308,6 +308,14 @@ Dependabot (`.github/dependabot.yml`) propose chaque lundi les mises à jour de 
 - Emails : `MAIL_PROVIDER=console` (dev) ou `brevo` + `BREVO_API_KEY` (obligatoire en production), `MAIL_FROM`.
 - Captures des 2 SMS avec un vrai numéro (fournisseur T-04 configuré) : `npm run sms:test -w apps/api -- --moderation 77 123 45 67`.
 
+### US-22 — Gestion des catégories et des comptes vendeurs (admin)
+
+- Catégories : `GET /admin/categories` (toutes, masquées comprises, avec le nombre d'annonces), `POST /admin/categories` `{ nom }` (slug généré, placée en dernier, visible ; doublon à la casse et aux accents près → 409), `PATCH /admin/categories/:id` `{ nom?, ordre?, actif? }`. Pas de suppression : une catégorie masquée disparaît du catalogue et du formulaire de dépôt, ses annonces restent en ligne. Renommer ne change pas le slug (liens déjà partagés). `GET /categories` est mis en cache 1 min (au lieu de 5).
+- Vendeurs : `GET /admin/users?q=&statut=` (vendeurs seulement, numéro masqué +221 77 ••• •• 67, nombre d'annonces ; recherche par nom, ville ou numéro complet), `PATCH /admin/users/:id/statut` `{ statut: SUSPENDU | ACTIF }`, `DELETE /admin/users/:id` (compte, annonces, photos en base et dans le stockage, codes SMS).
+- Suspendu : connexion refusée (403 « Compte suspendu »), session déjà ouverte refusée dès la requête suivante, annonces absentes du catalogue, de la fiche, du contact et du partage (les annonces ne sont pas modifiées : la réactivation les remet en ligne telles quelles). Un compte non vérifié ne se suspend pas (409) ; un compte administrateur ne se suspend ni ne se supprime (403).
+- Toutes ces actions sont journalisées dans `admin_logs` (identité du vendeur gardée avec le numéro masqué, même après suppression).
+- Écrans `/admin/categories` (ordre ↑↓, renommer, visible / masquée, « Nouvelle catégorie » + « Ajouter ») et `/admin/vendeurs` (recherche, filtre par statut, Suspendre / Réactiver, Supprimer avec confirmation).
+
 ## Conventions
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md).

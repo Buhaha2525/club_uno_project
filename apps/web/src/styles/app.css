@@ -2263,3 +2263,147 @@ button.btn-mini {
     display: none;
   }
 }
+
+/* Back-office : catégories et vendeurs (US-22) */
+.admin-ajout {
+  margin-bottom: 8px;
+  max-width: 560px;
+}
+.admin-ajout label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.admin-ajout-ligne {
+  display: flex;
+  gap: 8px;
+}
+.admin-ajout-ligne .btn {
+  width: auto;
+  flex: none;
+  padding: 0 18px;
+}
+.admin-table tbody tr.is-statique {
+  cursor: default;
+}
+.admin-table tbody tr.is-statique:hover {
+  background: none;
+}
+.admin-table-categories tbody tr {
+  cursor: default;
+}
+.admin-table tr.is-masquee td {
+  color: var(--text-2);
+}
+.admin-table tr.is-masquee .admin-nom {
+  text-decoration: line-through;
+  text-decoration-color: rgba(0, 0, 0, 0.25);
+}
+.admin-ordre {
+  white-space: nowrap;
+}
+.admin-ordre span {
+  display: inline-block;
+  min-width: 20px;
+  font-weight: 700;
+}
+.btn-icone {
+  width: 30px;
+  height: 30px;
+  margin-left: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+.btn-icone:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.admin-nom {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.admin-nom .link-btn {
+  font-weight: 400;
+  font-size: 13px;
+}
+.admin-renommer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.admin-renommer .input {
+  width: auto;
+  min-width: 180px;
+  flex: 1;
+}
+.admin-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.admin-switch input {
+  appearance: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  background: #c9cfd4;
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+  margin: 0;
+}
+.admin-switch input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.admin-switch input:checked {
+  background: var(--primary);
+}
+.admin-switch input:checked::after {
+  transform: translateX(16px);
+}
+.admin-switch input:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+}
+.admin-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.admin-filtres input {
+  flex: 1;
+  min-width: 200px;
+}
+.admin-filtres select {
+  width: auto;
+}
+.admin-vendeur {
+  font-weight: 600;
+}
+.admin-dialog p {
+  line-height: 1.5;
+}
+@media (max-width: 760px) {
+  .admin-table td.admin-ordre {
+    display: flex;
+    align-items: center;
+  }
+}
